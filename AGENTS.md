@@ -14,6 +14,10 @@ Issues 和 specs 作为 GitHub Issues 存在 `meisijiya/tern-workbench-panel`（
 
 单上下文布局：仓库根目录 `GLOSSARY.md` + `docs/adr/`。See `docs/agents/domain.md`.
 
+### Tern development
+
+受控窗口、`ctl` 探测、日志路径与冒烟命令见 `docs/agents/tern-dev.md`。
+
 ### Task board data
 
 任务板共享缓存、快照合并、查询方向与视图排序的不变量见 `docs/agents/board-data.md`。

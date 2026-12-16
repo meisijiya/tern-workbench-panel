@@ -1,2 +1,4 @@
+test/probe/**/plugin-data/
+*.log
 __pycache__/
 *.pyc

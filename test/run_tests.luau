@@ -1,3 +1,241 @@
+--!strict
+-- knowledge-core tests; bundled with modules by test/build.sh.
+
+local kvStore: { [string]: any } = {}
+local fsFiles: { [string]: string } = {}
+local fsDirs: { [string]: boolean } = { ["presets/prompts"] = true, ["presets/terms"] = true }
+local logWarnings: { string } = {}
+local env = { HOME = "C:/home", USERPROFILE = "C:/home" }
+
+local function dirOf(path: string): string
+	return string.match(path, "^(.*)/[^/]*$") or ""
+end
+local function baseOf(path: string): string
+	return string.match(path, "([^/]*)$") or path
+end
+
+local tern: any = {
+	kv = {
+		get = function(key: string): any
+			return kvStore[key]
+		end,
+		set = function(key: string, value: any)
+			kvStore[key] = value
+		end,
+	},
+	fs = {
+		list = function(dir: string): { string }
+			local out: { string } = {}
+			for path in pairs(fsFiles) do
+				if dirOf(path) == dir or dirOf(path):sub(1, #dir + 1) == dir .. "/" then
+					table.insert(out, baseOf(path))
+				end
+			end
+			return out
+		end,
+		read = function(path: string): string
+			assert(fsFiles[path], "missing fixture " .. path)
+			return fsFiles[path]
+		end,
+		exists = function(path: string): boolean
+			return fsFiles[path] ~= nil or fsDirs[path] == true
+		end,
+		write = function(path: string, text: string)
+			fsFiles[path] = text
+		end,
+		mkdir = function(path: string)
+			fsDirs[path] = true
+		end,
+		remove = function(path: string)
+			fsFiles[path] = nil
+			return true
+		end,
+	},
+	json = {
+		decode = function(text: string): any
+			return loadstring("return " .. text)()
+		end,
+	},
+	log = { warn = function(_scope: string, msg: string) table.insert(logWarnings, msg) end },
+	getenv = function(name: string): string? return env[name] end,
+	plugin = { data = "C:/plugin-data/tern-workbench-panel" },
+	ui = {
+		node = function(kind: string, props: any?, children: any?): any
+			return { k = kind, p = props or {}, c = children or {} }
+		end,
+		span = function(text: string, style: string?): any
+			return { k = "span", p = { text = text, s = style } }
+		end,
+		button = function(text: string, props: any?): any
+			return { k = "button", p = props or {}, c = { { k = "text", p = { text = text } } } }
+		end,
+	},
+}
+
+-- ==== MODULES ====
+
+local passed = 0
+local failed = 0
+local function check(ok: boolean, name: string)
+	if ok then
+		passed += 1
+	else
+		failed += 1
+		print("FAIL " .. name)
+	end
+end
+local function eq(a: any, b: any, name: string)
+	check(a == b, name .. " (got " .. tostring(a) .. ", want " .. tostring(b) .. ")")
+end
+
+-- kinds
+eq(#kinds.categoriesOf(kinds.TERM), 5, "term has five categories")
+check(kinds.isCategory(kinds.TERM, "测试"), "测试 is a term category")
+check(not kinds.isCategory(kinds.TERM, "编程"), "prompt category is not a term category")
+
+-- term preset parse
+local valid = "---\nid: t\nname: 测试\nnameEn: test\nlabels: a, b, c, d\ncategory: 测试\nsummary: 定义\nsource: https://example.com\nrelated: x, y\n---\n## 为什么重要\n内容\n"
+local t = terms.parsePreset("t", valid)
+check(t ~= nil, "term parses")
+if t then
+	eq(t.category, "测试", "term category")
+	eq(#t.labels, 3, "labels capped at 3")
+	eq(#t.related, 2, "related split")
+end
+check(terms.parsePreset("bad", "---\nname: x\n---\n") == nil, "term without summary rejected")
+check(terms.validate({ name = "x", summary = "y", category = "测试" }) == nil, "term validation accepts")
+check(terms.validate({ name = "x", summary = "", category = "测试" }) ~= nil, "term validation rejects empty summary")
+
+-- v1 library normalization
+kvStore.library = {
+	custom = { c1 = { name = "旧模板", labels = { "a" }, body = "b", command = "old", category = "编程" } },
+	hidden = { c1 = true },
+	hideAllPresets = false,
+	order = { ["编程"] = { "c1" } },
+	files = { c1 = "old" },
+	nextId = 2,
+	seq = 9,
+}
+local lib = library.read()
+eq(lib.version, 2, "v1 normalizes to v2")
+check(lib.kinds.prompt.custom.c1 ~= nil, "v1 custom moved under prompt")
+eq(lib.kinds.prompt.custom.c1.name, "旧模板", "custom name kept")
+eq(lib.kinds.prompt.hidden.c1, true, "hidden moved")
+eq(lib.nextId, 2, "nextId kept")
+eq(lib.seq, 9, "legacy seq kept")
+
+-- catalog parses real fixtures
+fsFiles["presets/prompts/p.md"] = "---\nid: p\nname: 提示\nlabels: a, b\ncategory: 编程\n---\n正文\n"
+fsFiles["presets/terms/t.md"] = "---\nid: t\nname: 术语\nnameEn: term\nlabels: a\ncategory: 测试\nsummary: 定义\n---\n## 为什么重要\n正文\n"
+catalog.reload()
+eq(#catalog.load("prompt").entries, 1, "prompt catalog")
+eq(#catalog.load("term").entries, 1, "term catalog")
+eq(#catalog.load("term").errors, 0, "term catalog errors")
+
+-- filter
+local lib2 = library.empty()
+local visible = filter.visible("term", catalog.load("term").entries, lib2, { scope = "all", showHidden = false })
+eq(#visible, 1, "filter returns term")
+eq(visible[1].id, "t", "filter id")
+local q = filter.visible("term", catalog.load("term").entries, lib2, { scope = "all", showHidden = false, query = "TERM" })
+eq(#q, 1, "filter matches nameEn")
+
+-- next custom id collision
+lib2.kinds.term.custom.t1 = { id = "t1", name = "x", summary = "y", category = "测试" }
+eq(library.nextCustomId(lib2, "term"), "t2", "next id skips collision")
+
+-- migration
+kvStore = {}
+fsFiles["C:/plugin-data/tern-prompt-panel/kv.json"] = '{ library = { custom = { c9 = { name = "迁移", labels = {}, body = "b", command = "mig", category = "编程" } }, hidden = {}, hideAllPresets = false, order = {}, files = {}, nextId = 10, seq = 4 } }'
+local ok = migrate.run()
+check(ok, "migration runs")
+eq(kvStore.wb_migrated, true, "migration marker")
+eq(kvStore.wb_seq, 4, "migration initializes wb_seq")
+local migrated = library.read()
+check(migrated.kinds.prompt.custom.c9 ~= nil, "migration imported prompt")
+
+-- tracker: GraphQL 形状的票字段
+local graphTicket = tracker.parseIssue({
+	number = 7,
+	title = "图谱票",
+	state = "OPEN",
+	url = "https://example.com/7",
+	body = "",
+	labels = { nodes = { { name = "bug", color = "D73A4A" }, { name = "wayfinder:task", color = "" } } },
+	author = { login = "alice" },
+	updatedAt = "2026-01-02T03:04:05Z",
+	stateReason = "completed",
+	milestone = { title = "M1" },
+	assignees = { nodes = { { login = "carol" } } },
+	blockedBy = { nodes = {} },
+})
+check(graphTicket ~= nil, "graph ticket parses")
+if graphTicket then
+	eq(#graphTicket.labels, 2, "graph labels count")
+	eq(graphTicket.labelColors.bug, "d73a4a", "graph label color normalized")
+	eq(graphTicket.author, "alice", "graph author")
+	eq(graphTicket.updatedAt, "2026-01-02T03:04:05Z", "graph updatedAt")
+	eq(graphTicket.stateReason, "completed", "graph stateReason")
+	eq(graphTicket.milestone, "M1", "graph milestone")
+	eq(graphTicket.type, "task", "graph ticket type")
+end
+
+-- tracker: REST 形状的票字段
+local restTicket = tracker.parseIssue({
+	number = 8,
+	title = "REST 票",
+	state = "CLOSED",
+	url = "https://example.com/8",
+	body = "b",
+	user = { login = "bob" },
+	created_at = "2026-01-01T00:00:00Z",
+	updated_at = "2026-01-02T00:00:00Z",
+	state_reason = "not_planned",
+	labels = { { name = "bug", color = "d73a4a" } },
+	assignees = { { login = "carol" } },
+	milestone = { title = "M2" },
+})
+check(restTicket ~= nil, "rest ticket parses")
+if restTicket then
+	eq(restTicket.author, "bob", "rest author")
+	eq(restTicket.createdAt, "2026-01-01T00:00:00Z", "rest createdAt")
+	eq(restTicket.updatedAt, "2026-01-02T00:00:00Z", "rest updatedAt")
+	eq(restTicket.stateReason, "not_planned", "rest stateReason")
+	eq(restTicket.milestone, "M2", "rest milestone")
+	eq(restTicket.labelColors.bug, "d73a4a", "rest label color")
+	eq(restTicket.assignees[1], "carol", "rest assignee")
+end
+local flatAuthor = tracker.parseIssue({
+	number = 9,
+	title = "扁平作者",
+	state = "OPEN",
+	url = "https://example.com/9",
+	author = "dave",
+})
+check(flatAuthor ~= nil, "flat author ticket parses")
+if flatAuthor then
+	eq(flatAuthor.author, "dave", "rest payload author string")
+end
+eq(tracker.orderDirection(true), "DESC", "newest direction")
+eq(tracker.orderDirection(false), "ASC", "oldest direction")
+local mergedIssues = tracker.mergeIssues(
+	{ { number = 1 }, { number = 2 } },
+	{ { number = 2 }, { number = 3 }, { number = 3 } }
+)
+eq(#mergedIssues, 3, "mergeIssues dedupes incoming pages")
+eq(mergedIssues[1].number, 1, "mergeIssues keeps page order")
+eq(mergedIssues[3].number, 3, "mergeIssues appends new numbers")
+
+local resetPlan = tracker.planClosedPage(true, true, false, "old-cursor", false)
+check(resetPlan ~= nil and resetPlan.reset == true and resetPlan.direction == "DESC" and resetPlan.cursor == nil, "reset plan restarts DESC without cursor")
+local keepPlan = tracker.planClosedPage(false, false, false, "cursor-2", true)
+check(keepPlan ~= nil and keepPlan.reset == false and keepPlan.direction == "ASC" and keepPlan.cursor == "cursor-2", "continuation plan keeps direction and cursor")
+local mismatchPlan = tracker.planClosedPage(false, false, true, "cursor-old", true)
+check(mismatchPlan ~= nil and mismatchPlan.reset == true and mismatchPlan.direction == "ASC" and mismatchPlan.cursor == nil, "direction mismatch resets page")
+local cursorPlan = tracker.planClosedPage(false, true, true, nil, true)
+check(cursorPlan ~= nil and cursorPlan.reset == true and cursorPlan.direction == "DESC", "missing cursor resets page")
+check(tracker.planClosedPage(false, true, true, "cursor-1", false) == nil, "no next page skips fetch")
+
 -- boardstate: 缓存校验与回退、快照合并、已关分页计划、详情查找
 local bsOpen = {
 	{ number = 1, title = "open", state = "OPEN" },
@@ -110,3 +348,108 @@ check(boardstate.findTicket(bsBuilt.tickets, bsBuilt.maps, "11") ~= nil, "boards
 check(boardstate.findTicket(bsBuilt.tickets, bsBuilt.maps, "missing") == nil, "boardstate missing ticket")
 check(boardstate.findMap(bsBuilt.maps, "10") ~= nil, "boardstate find map")
 check(boardstate.findMap(bsBuilt.maps, "missing") == nil, "boardstate missing map")
+
+local boardOverlay = overlay.page("board-ticket", "check", "票详情", "", "lg", {}, { { k = "button" } })
+eq(boardOverlay.p.foot, "layer.board-ticket.foot", "overlay foot id follows overlay key")
+local boardFoot = boardOverlay.c[#boardOverlay.c]
+eq(boardFoot.p.key, "foot", "overlay foot row key")
+eq(#boardFoot.c, 1, "overlay foot row keeps actions")
+local knowledgeOverlay = overlay.page("knowledge-detail", "note", "提示词详情", "", "lg", {}, {})
+eq(knowledgeOverlay.p.foot, "layer.knowledge-detail.foot", "knowledge overlay foot id follows key")
+
+-- boardfilter: 颜色分桶
+eq(boardfilter.labelTone("#d73a4a"), "error", "tone red")
+eq(boardfilter.labelTone("#0e8a16"), "success", "tone green")
+eq(boardfilter.labelTone("#1d76db"), "info", "tone blue")
+eq(boardfilter.labelTone("#6f42c1"), "accent", "tone purple")
+eq(boardfilter.labelTone("#fbca04"), "warning", "tone yellow")
+eq(boardfilter.labelTone("#ededed"), "muted", "tone gray")
+eq(boardfilter.labelTone(nil), "muted", "tone nil")
+
+-- boardfilter: normalize 与过滤判定
+local badFilter = boardfilter.normalize({ state = "bogus", queue = "nope", labels = "x" })
+eq(badFilter.state, "all", "normalize invalid state")
+eq(badFilter.queue, "all", "normalize invalid queue")
+eq(#badFilter.labels, 0, "normalize invalid labels")
+local okFilter = boardfilter.normalize({ state = "open", queue = "blocked", labels = { "a", "a", "", 3, "b" } })
+eq(okFilter.state, "open", "normalize valid state")
+eq(okFilter.queue, "blocked", "normalize valid queue")
+eq(#okFilter.labels, 2, "normalize labels deduped")
+eq(okFilter.labels[1], "a", "normalize label 1")
+eq(okFilter.labels[2], "b", "normalize label 2")
+eq(boardfilter.effectiveQueue({ state = "closed", queue = "assigned", labels = {} }), "all", "closed effective queue")
+check(boardfilter.matchesLabels({ "a", "b" }, { "a", "b" }), "labels AND matches")
+check(not boardfilter.matchesLabels({ "a" }, { "a", "b" }), "labels AND missing")
+check(boardfilter.stateMatches("OPEN", "all"), "state all open")
+check(boardfilter.stateMatches("CLOSED", "all"), "state all closed")
+check(boardfilter.stateMatches("OPEN", "open"), "state open match")
+check(not boardfilter.stateMatches("CLOSED", "open"), "state open reject")
+check(boardfilter.stateMatches("CLOSED", "closed"), "state closed match")
+check(not boardfilter.stateMatches("OPEN", "closed"), "state closed reject")
+
+local openTicket = { id = "2", state = "OPEN", assignees = {}, blockedBy = {} }
+local assignedTicket = { id = "4", state = "OPEN", assignees = { "alice" }, blockedBy = {} }
+local blockedTicket = { id = "3", state = "OPEN", assignees = {}, blockedBy = { "2" } }
+local closedTicket = { id = "5", state = "CLOSED", assignees = {}, blockedBy = {} }
+local byId = { ["2"] = openTicket }
+check(boardfilter.matchesQueue(openTicket, "claimable", byId), "queue claimable")
+check(not boardfilter.matchesQueue(openTicket, "assigned", byId), "queue open not assigned")
+check(boardfilter.matchesQueue(assignedTicket, "assigned", byId), "queue assigned")
+check(not boardfilter.matchesQueue(assignedTicket, "claimable", byId), "queue assigned not claimable")
+check(boardfilter.matchesQueue(blockedTicket, "blocked", byId), "queue blocked")
+check(not boardfilter.matchesQueue(blockedTicket, "claimable", byId), "queue blocked not claimable")
+check(not boardfilter.matchesQueue(closedTicket, "claimable", byId), "queue closed none 1")
+check(not boardfilter.matchesQueue(closedTicket, "assigned", byId), "queue closed none 2")
+check(not boardfilter.matchesQueue(closedTicket, "blocked", byId), "queue closed none 3")
+
+local toggled = boardfilter.toggleLabel({}, "a")
+eq(#toggled, 1, "toggle add")
+eq(toggled[1], "a", "toggle add value")
+toggled = boardfilter.toggleLabel(toggled, "b")
+eq(#toggled, 2, "toggle add second")
+toggled = boardfilter.toggleLabel(toggled, "a")
+eq(#toggled, 1, "toggle remove")
+eq(toggled[1], "b", "toggle remove value")
+
+-- timeline: 解析、合并、评论计数与页脚
+local parsed = timeline.parse({
+	{ event = "commented", id = 11, user = { login = "alice" }, created_at = "2026-01-01T00:00:00Z", body = "hello", author_association = "OWNER" },
+	{ event = "labeled", id = 12, user = { login = "bob" }, created_at = "2026-01-01T00:01:00Z", label = { name = "bug" } },
+	{ event = "closed", id = 13, user = { login = "bob" }, created_at = "2026-01-01T00:02:00Z", state_reason = "not_planned" },
+	{ event = "assigned", id = 14, user = { login = "bob" }, created_at = "2026-01-01T00:03:00Z", assignee = { login = "carol" } },
+	{ event = "cross-referenced", id = 15, source = { issue = { number = 42, title = "上游" } } },
+	{ event = "mystery", id = 16, user = { login = "eve" } },
+})
+check(parsed ~= nil, "timeline parses")
+if parsed then
+	eq(#parsed, 6, "timeline count")
+	eq(parsed[1].kind, "comment", "timeline comment kind")
+	eq(parsed[1].id, "c:11", "timeline comment id")
+	eq(parsed[1].body, "hello", "timeline comment body")
+	eq(parsed[1].association, "OWNER", "timeline comment association")
+	eq(parsed[1].icon, "message", "timeline comment icon")
+	eq(parsed[2].kind, "event", "timeline event kind")
+	eq(parsed[2].id, "e:12", "timeline event id")
+	eq(parsed[2].summary, "添加了标签 bug", "timeline labeled summary")
+	eq(parsed[2].icon, "file", "timeline labeled icon")
+	eq(parsed[3].summary, "关闭了这张票（不计划）", "timeline closed summary")
+	eq(parsed[3].icon, "check", "timeline closed icon")
+	eq(parsed[4].summary, "指派给 @carol", "timeline assigned summary")
+	eq(parsed[4].icon, "pr", "timeline assigned icon")
+	eq(parsed[5].summary, "关联 #42 上游", "timeline xref summary")
+	eq(parsed[5].icon, "link", "timeline xref icon")
+	eq(parsed[6].summary, "事件 mystery", "timeline unknown summary")
+	eq(parsed[6].icon, "info", "timeline unknown icon")
+	check(timeline.parse("nope") == nil, "timeline rejects non-table")
+	local merged = timeline.merge(parsed, {
+		parsed[1],
+		{ id = "e:99", kind = "event", icon = "info", summary = "新事件" },
+	})
+	eq(#merged, 7, "timeline merge dedupes")
+	eq(timeline.commentsOf(parsed), 1, "timeline comments count")
+	eq(timeline.footerText(3, 1, nil), "已显示 3 条", "timeline footer no total")
+	eq(timeline.footerText(3, 1, 5), "已显示 3 条 · 评论 1 / 5", "timeline footer with total")
+end
+
+print(string.format("%d passed, %d failed", passed, failed))
+assert(failed == 0)
