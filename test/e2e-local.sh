@@ -44,10 +44,21 @@ resolve_tool() {
 	return 1
 }
 
+local_tern=""
+if [ -n "${LOCALAPPDATA:-}" ]; then
+	local_appdata="$(cygpath -u "$LOCALAPPDATA" 2>/dev/null || printf '%s' "$LOCALAPPDATA")"
+	local_tern="$local_appdata/Tern/tern.exe"
+elif [ -n "${USERPROFILE:-}" ]; then
+	local_home="$(cygpath -u "$USERPROFILE" 2>/dev/null || printf '%s' "$USERPROFILE")"
+	local_tern="$local_home/AppData/Local/Tern/tern.exe"
+elif [ -n "${HOME:-}" ]; then
+	local_home="$(cygpath -u "$HOME" 2>/dev/null || printf '%s' "$HOME")"
+	local_tern="$local_home/AppData/Local/Tern/tern.exe"
+fi
 tern_bin="$(resolve_tool tern \
 	"/c/programs/Tern/tern.exe" \
 	"/c/Program Files/Tern/tern.exe" \
-	"/c/Users/22923/AppData/Local/Tern/tern.exe" || true)"
+	${local_tern:+"$local_tern"} || true)"
 if [ -z "$tern_bin" ]; then
 	echo "SKIP: 找不到 tern"
 	exit 2
