@@ -1,0 +1,25 @@
+# Glossary
+
+- **Entry**：技能、提示词、术语、任务票等可浏览对象的统称；知识库内部只指 Prompt / Term。
+- **Prompt Template**：带分类、标签、正文与可选 omp 命令名的提示词。
+- **Term**：带中英文名、别名、标签、分类、定义、正文、来源与相关术语的概念条目。
+- **Category**：按 kind 作用域的分类；prompt 为 编程/文书/思考/学习/执行/其他，term 为 前端/后端/测试/文书/其他。
+- **Label**：条目的自由标签，最多 3 个。不要用旧词 “Tag”。
+- **Preset**：随插件分发的只读条目，位于 `presets/prompts` 或 `presets/terms`。
+- **Custom**：用户写入 `library.kinds.<kind>.custom` 的条目。
+- **Detail Overlay**：列表点开后显示完整正文的弹出面板，与技能条目一致；不是整页，也不是侧栏 Inspector。
+- **Fill**：把正文/术语信封填进就近 agent 输入框，不提交。
+- **Send**：把正文提交给 agent（仅提示词）。
+- **Inject**：窗口半边执行 Fill 的动作通道；宿主写 `wb_action`，窗口执行并回写 `wb_inject_result`。
+- **Sync**：把提示词库派生为 `~/.omp/agent/commands` 下的命令文件；术语不参与。
+- **Command Binding**：提示词独有的 omp 命令名。
+- **Manual Order**：每个分类下的手动排序数组。
+- **Sort Mode**：拖动或上移/下移调整 Manual Order 的页面。
+- **Hidden**：条目不显示但保留；预置还可被 `hideAllPresets` 整体屏蔽。
+- **Undo Delete**：撤回最近一次自定义条目删除，恢复条目与顺序。
+- **Term Library** / **Prompt Library**：同一 `library` 下的两个 kind 分表。
+- **任务板（Task Board）**：工作台里浏览地图、Spec 与票的工作区，分为列表、地图详情与票详情三个视图。
+- **票（Ticket）**：任务板的最小工作项；GitHub 后端对应一个 issue，本地后端对应一个 markdown 票文件。单票页面称「票详情」，避开「issue 页」。
+- **地图（Map）**：挂子票的探索条目，带 map 标签（本地为 `map.md`），记录目的地、迷雾、已有决策与范围外。
+- **Spec**：带 `ready-for-agent` 标签的票（本地为 `spec.md`），工单是它的子票。
+- **前沿（Frontier）**：地图内未关闭、未认领且不被其他未关闭票阻塞的子票集合。

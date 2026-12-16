@@ -1,0 +1,132 @@
+/* 工作台排版。主题负责颜色，这里只管间距、层次与滚动。 */
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-list {
+	border-radius: 6px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-item {
+	padding-top: 3px;
+	padding-bottom: 3px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-item-value {
+	font-family: var(--mono);
+	font-size: 12px;
+	opacity: 0.75;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-section {
+	margin-top: 6px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-button {
+	margin-right: 4px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] > .sf-col > .sf-tabs {
+	margin-bottom: 6px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-tabs .sf-tab {
+	font-size: 13px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-tabs {
+	overflow-x: auto;
+	scroll-padding: 0 8px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-md .md ol,
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-md .md ul {
+	padding-left: 1.6em;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-list[data-role='order'] .sf-item {
+	cursor: grab;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-list[data-role='order'] .sf-item:active {
+	cursor: grabbing;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-editor {
+	margin-bottom: 6px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-ov-body > .sf-col > .sf-card {
+	margin-bottom: 6px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-badge {
+	margin-right: 4px;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-t-dim {
+	opacity: 0.7;
+}
+
+/* 顶层工作区导航居中，和各页内的分类/范围导航错开。 */
+
+
+
+
+/* 顶层工作区导航：main 的直接子行，居中其 tabs。 */
+[data-surface='plugin.tern-workbench-panel.workbench'] > .sf-row:first-child {
+	justify-content: center;
+}
+[data-surface='plugin.tern-workbench-panel.workbench'] > .sf-row:first-child > .sf-tabs {
+	flex: 0 1 auto;
+	margin-left: auto;
+	margin-right: auto;
+}
+
+/* 知识列表：条目名比标签/摘要大一档，和次级文本拉开层级。 */
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-list .sf-item .sf-t-strong {
+	font-size: 1.14em;
+	line-height: 1.2;
+}
+
+/* 页面级滚动：鼠标停在条目/技能合集上也由整页接管。 */
+[data-surface='plugin.tern-workbench-panel.workbench'] .sf-main {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .wb-scroll {
+	overflow: hidden;
+	min-height: 0;
+	flex: 1 1 0;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .wb-scroll > .sf-scroll {
+	height: 100%;
+}
+
+/* 任务板：列表占满剩余高度，加载更多紧跟其后，不再按行数上限裁出空白。 */
+[data-surface='plugin.tern-workbench-panel.workbench'] .wb-board {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .wb-board > .sf-col {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .wb-board > .sf-col > * {
+	flex-shrink: 0;
+}
+
+[data-surface='plugin.tern-workbench-panel.workbench'] .wb-board > .sf-col > .sf-list {
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	max-height: none !important;
+}
+
+
