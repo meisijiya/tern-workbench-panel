@@ -264,6 +264,8 @@ if [ "$owned" -eq 1 ]; then
 		launch_key="$key"
 		launch_session="e2e-github-$$"
 		"$tern_bin" new session "$launch_session" --cwd "$repo_win" --window "$key" >/dev/null 2>&1 || true
+		sleep 1
+		"$tern_bin" ctl --control "$port" session switch "$launch_session" >/dev/null 2>&1 || true
 		expected="$(basename "$repo")"
 		active=""
 		for _ in $(seq 1 60); do

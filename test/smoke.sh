@@ -136,6 +136,8 @@ fi
 smoke_key="$key"
 smoke_session="smoke-$$"
 "$tern_bin" new session "$smoke_session" --cwd "$repo_win" --window "$key" >/dev/null 2>&1 || true
+sleep 1
+"$tern_bin" ctl --control "$port" session switch "$smoke_session" >/dev/null 2>&1 || true
 expected="$(basename "$repo")"
 active=""
 for _ in $(seq 1 60); do
