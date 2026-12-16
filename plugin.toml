@@ -2,7 +2,7 @@ schema = 1
 id = "tern-workbench-panel"
 name = "Tern 工作台"
 version = "0.1.0"
-description = "技能、知识库与 wayfinder 任务板的合一工作台。"
+description = "整合技能包浏览、提示词与术语库、wayfinder 任务板的 Tern 工作台插件。"
 icon = "list"
 
 host = "host.luau"
