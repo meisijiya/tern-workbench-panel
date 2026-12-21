@@ -796,13 +796,13 @@ tern.command({
 })
 
 tern.chrome.widget(WIDGET_ID, {
-	name = "Tern 工作台",
+	name = "matt工作台",
 	description = "技能、提示词、术语与 wayfinder 任务板",
 	icon = "list",
 	styles = { "text" },
 	render = function(_pane)
 		return {
-			text = "工作台",
+			text = "matt工作台",
 			command = "plugin.tern-workbench-panel.panel",
 			card = {
 				{ label = "技能包", text = if cachedSummary.skillsVersion ~= "" then cachedSummary.skillsVersion else (cachedVersion or "未知") },
