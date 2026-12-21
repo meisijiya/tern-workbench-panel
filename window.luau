@@ -33,6 +33,8 @@ local VERIFY_RETRY_MS = 200
 
 -- 最近聚焦的 agent：面板没有绑定目标时的兜底。
 local lastAgent: number? = nil
+-- 当前拿到焦点的本插件面板 pane，用于只在焦点变化时同步 auto-focus。
+local focusedPanel: number? = nil
 -- 已经处理过的请求序号，避免重复注入。
 local seenSeq = 0
 -- 组件版本缓存：加载时读一次，focus 时重读；render 只读缓存。
@@ -74,7 +76,7 @@ end
 
 --- 面板块是不是这个窗口里的面板。
 local function isPanel(p: any): boolean
-	return type(p) == "table" and (p.program == KIND or p.kind == KIND)
+	return type(p) == "table" and (p.block == KIND or p.program == KIND or p.kind == KIND)
 end
 
 --- 打开一个新面板：每个面板自己找旁边的 agent。
@@ -693,6 +695,7 @@ end
 tern.command({
 	id = "panel",
 	title = "Tern 工作台",
+	description = "打开任务板、技能、提示词与术语工作台",
 	icon = "list",
 	run = openPanel,
 })
@@ -700,6 +703,7 @@ tern.command({
 tern.command({
 	id = "quick-prompt",
 	title = "快速插入提示词",
+	description = "从提示词库选一条填入当前 agent 输入框",
 	icon = "prompt",
 	run = function(cx: WindowCx)
 		local lib = library.read()
@@ -740,6 +744,7 @@ tern.command({
 tern.command({
 	id = "quick-skill",
 	title = "技能速览",
+	description = "速览技能包与技能说明",
 	icon = "sparkle",
 	run = function(cx: WindowCx)
 		local resolved = paths.resolvePackage()
@@ -859,6 +864,7 @@ end
 tern.command({
 	id = "add-widget",
 	title = "把工作台放进组件栏",
+	description = "把工作台放进组件栏",
 	icon = "list",
 	run = function(cx: WindowCx)
 		local ok, placed = pcall(placeWidget, cx, true)
@@ -871,24 +877,53 @@ tern.command({
 	end,
 })
 
---- 聚焦时提醒面板「可以刷了」。
---- 只戳「刚拿到焦点的那个 tab」里的面板：别的 tab 里开着的面板不该跟着刷，
---- 否则每个 tab 各开一个面板时，一次切 tab 会把所有面板同时拉一遍。
---- 拉不拉仍由宿主按 5 分钟节流，这里只负责把「这个 tab 亮了」这个事实传过去。
-local function pingPanelsInTab(cx: WindowCx, tab: number)
+local function sendPanelFocus(cx: WindowCx, pane: number, focused: boolean)
+	pcall(function()
+		cx.session:event(pane, {
+			ev = "action",
+			id = "dock.actions.refresh",
+			act = if focused then "auto-focus:1" else "auto-focus:0",
+		})
+	end)
+end
+
+local function syncPanelFocus(cx: WindowCx)
 	local ok, panes = pcall(cx.session.panes, cx.session)
 	if not ok or type(panes) ~= "table" then
 		return
 	end
-	for _, p in ipairs(panes) do
-		-- 插件块的 program 就是「插件id.块id」（见 tern ls）
-		if p.tab == tab and (p.program == KIND or p.kind == KIND) then
-			pcall(function()
-				cx.session:event(p.pane, { ev = "action", id = "dock.actions.refresh", act = "auto-reload" })
-			end)
+	local focused = cx.session:focused()
+	local nextPane: number? = nil
+	if focused then
+		for _, p in ipairs(panes) do
+			if p.pane == focused and isPanel(p) then
+				nextPane = focused
+				break
+			end
 		end
 	end
+	if nextPane == focusedPanel then
+		return
+	end
+	if focusedPanel then
+		sendPanelFocus(cx, focusedPanel, false)
+	end
+	focusedPanel = nextPane
+	if nextPane then
+		sendPanelFocus(cx, nextPane, true)
+	end
 end
+
+tern.on("window_start", function(cx: WindowCx)
+	pcall(syncPanelFocus, cx)
+end)
+
+tern.on("pane_closed", function(ev: any, cx: WindowCx)
+	if type(ev) == "table" and ev.pane == focusedPanel then
+		focusedPanel = nil
+		pcall(syncPanelFocus, cx)
+	end
+end)
 
 tern.on("notification_action", function(ev: any, cx)
 	local id = if type(ev) == "table" and type(ev.id) == "string" then ev.id else nil
@@ -914,9 +949,7 @@ tern.on("focus", function(ev: any, cx)
 	pcall(placeWidgetOnce, cx)
 	pcall(function() tern.chrome.refresh() end)
 	rememberAgent(cx)
-	if ev and type(ev.tab) == "number" then
-		pingPanelsInTab(cx, ev.tab)
-	end
+	pcall(syncPanelFocus, cx)
 end)
 
 -- 窗口重启后第一次看到的请求当作已处理，避免重复注入。
@@ -944,5 +977,6 @@ tern.timer(POLL_MS, poll)
 tern.timer(0, function(cx)
 	if cx then
 		pcall(placeWidgetOnce, cx)
+		pcall(syncPanelFocus, cx)
 	end
 end)

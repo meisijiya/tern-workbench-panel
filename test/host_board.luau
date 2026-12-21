@@ -4,6 +4,7 @@ local tern_fs_dirs = {}
 local decode_map = {}
 local pending = {}
 local handlers = {}
+local timers = {}
 local token_n = 0
 local ROOT = "C:/repo"
 
@@ -47,7 +48,18 @@ local tern = {
 			return self
 		end,
 	},
-	timer = function() end,
+	timer = function(ms, fn)
+		local handle = {
+			ms = ms,
+			fn = fn,
+			cancelled = false,
+		}
+		handle.cancel = function(self)
+			self.cancelled = true
+		end
+		table.insert(timers, handle)
+		return handle
+	end,
 	block = { define = function(_id, def) BLOCK = def end },
 }
 
@@ -131,6 +143,19 @@ end
 
 -- ==== MODULES ====
 local renders = 0
+local function clear_timers()
+	timers = {}
+end
+
+local function latest_timer()
+	for i = #timers, 1, -1 do
+		if not timers[i].cancelled then
+			return timers[i]
+		end
+	end
+	return nil
+end
+
 local function step()
 	assert(#pending > 0, "no pending process")
 	local item = table.remove(pending, 1)
@@ -386,16 +411,98 @@ handlers.open_nodes = { map_issue, t7 }
 handlers.closed_nodes = { c3 }
 local stale = __host.init(stale_cx, {}, nil)
 pump()
+stale.workspace = "board"
+stale.view = "board"
 local now0 = os.time()
 local old_at = now0 - 8000
 stale.fetchedAtSec = old_at
 stale.lastLoadAt = old_at
 tern_kv.issues_cache.fetchedAtSec = old_at
 tern_kv.issues_cache.startedAtSec = old_at
-__host.event(stale, { ev = "action", act = "auto-reload" }, stale_cx)
+clear_timers()
+__host.event(stale, { ev = "action", id = "dock.actions.refresh", act = "auto-focus:1" }, stale_cx)
+local focus_timer = latest_timer()
+check(focus_timer ~= nil and focus_timer.ms == 0, "auto-focus schedules due timer")
+if focus_timer then
+	focus_timer.fn()
+end
 pump()
-check(stale.fetchedAtSec > old_at, "auto-reload after stale advances fetched time")
-check(tern_kv.issues_cache.fetchedAtSec == stale.fetchedAtSec, "auto-reload after stale rewrites cache time")
+check(stale.fetchedAtSec > old_at, "auto-refresh after stale advances fetched time")
+check(tern_kv.issues_cache.fetchedAtSec == stale.fetchedAtSec, "auto-refresh after stale rewrites cache time")
+
+-- 非任务板工作区收到聚焦通知不安排计时器
+local off_cx = new_cx()
+local off_state = __host.init(off_cx, {}, nil)
+pump()
+off_state.workspace = "skills"
+off_state.view = "skills"
+clear_timers()
+__host.event(off_state, { ev = "action", id = "dock.actions.refresh", act = "auto-focus:1" }, off_cx)
+check(latest_timer() == nil, "auto-focus outside board schedules no timer")
+
+-- 聚焦延迟读取全局 kv 设置，失焦取消已安排计时器
+tern_kv.wb_auto_refresh_sec = 60
+local cadence_cx = new_cx()
+local cadence = __host.init(cadence_cx, {}, nil)
+pump()
+cadence.workspace = "board"
+cadence.view = "board"
+cadence.lastLoadAt = os.time()
+clear_timers()
+__host.event(cadence, { ev = "action", id = "dock.actions.refresh", act = "auto-focus:1" }, cadence_cx)
+local cadence_timer = latest_timer()
+check(cadence_timer ~= nil and cadence_timer.ms >= 59000 and cadence_timer.ms <= 60000, "auto-focus uses kv interval")
+check(cadence.autoRefreshSec == 60, "auto-focus loads kv interval")
+__host.event(cadence, { ev = "action", id = "dock.actions.refresh", act = "auto-focus:0" }, cadence_cx)
+check(cadence_timer ~= nil and cadence_timer.cancelled == true, "auto-focus off cancels timer")
+check(latest_timer() == nil, "auto-focus off leaves no active timer")
+
+-- 切到任务板的工作区事件在未聚焦时仍置聚焦并安排计时器
+clear_timers()
+__host.event(cadence, { ev = "select", id = "workspace", item = "board" }, cadence_cx)
+local select_timer = latest_timer()
+check(cadence.autoFocused == true, "workspace select board sets auto focused")
+check(select_timer ~= nil, "workspace select board schedules timer")
+
+-- 设置变更写入 kv 并重排计时器
+tern_kv.wb_auto_refresh_sec = 300
+clear_timers()
+__host.event(cadence, { ev = "change", id = "main.auto-refresh", value = "60" }, cadence_cx)
+local changed_timer = latest_timer()
+check(tern_kv.wb_auto_refresh_sec == 60, "change event writes kv")
+check(cadence.autoRefreshSec == 60, "change event updates state interval")
+check(cadence.message == "自动刷新已设为 1 分钟", "change event message")
+check(select_timer ~= nil and select_timer.cancelled == true, "change event cancels prior timer")
+check(changed_timer ~= nil and changed_timer.ms >= 59000 and changed_timer.ms <= 60000, "change event reschedules timer")
+clear_timers()
+__host.event(cadence, { ev = "change", id = "main.auto-refresh", value = "0" }, cadence_cx)
+check(tern_kv.wb_auto_refresh_sec == 0, "change event writes off")
+check(cadence.autoRefreshSec == 0, "change event updates state off")
+check(cadence.message == "自动刷新已关闭", "change off message")
+check(latest_timer() == nil, "change off leaves no timer")
+tern_kv.wb_auto_refresh_sec = 600
+cadence.autoRefreshSec = 600
+cadence.message = "原消息"
+clear_timers()
+__host.event(cadence, { ev = "change", id = "main.auto-refresh", value = "bad" }, cadence_cx)
+check(tern_kv.wb_auto_refresh_sec == 600, "invalid change keeps kv")
+check(cadence.autoRefreshSec == 600, "invalid change keeps state interval")
+check(cadence.message == "原消息", "invalid change keeps message")
+tern_kv.wb_auto_refresh_sec = nil
+
+-- 卸载取消已安排的计时器
+local unmount_cx = new_cx()
+local unmount_state = __host.init(unmount_cx, {}, nil)
+pump()
+unmount_state.workspace = "board"
+unmount_state.view = "board"
+unmount_state.lastLoadAt = os.time()
+clear_timers()
+__host.event(unmount_state, { ev = "action", id = "dock.actions.refresh", act = "auto-focus:1" }, unmount_cx)
+local unmount_timer = latest_timer()
+check(unmount_timer ~= nil, "timer scheduled before unmount")
+__host.unmount(unmount_state, unmount_cx)
+check(unmount_timer ~= nil and unmount_timer.cancelled == true, "unmount cancels timer")
 
 -- 过期的数据上点加载更多只追加已关页，不能把数据时刻与缓存时刻推到现在
 handlers.open_nodes = { map_issue, t7 }

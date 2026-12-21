@@ -26,6 +26,7 @@ MODULES = [
     "tracker/timeline",
     "tracker/boardfilter",
     "tracker/backend",
+    "board/autorefresh",
     "board/ui",
 ]
 REQ = re.compile(r'require\("([^"]+)"\)')

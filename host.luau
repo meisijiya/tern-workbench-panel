@@ -47,6 +47,7 @@ local termlib = require("./src/lib/knowledge/terms")
 local knowledge_templates = require("./src/lib/knowledge/templates")
 local knowledge = require("./src/lib/knowledge/ui")
 local board_ui = require("./src/lib/board/ui")
+local autorefresh = require("./src/lib/board/autorefresh")
 
 --- 拿当前秒数。宿主沙箱没在类型里暴露 os，用 pcall 兜住：
 --- 拿不到就退化成「没有冷却」，宁可多打一次也不崩。
@@ -78,10 +79,8 @@ local STALE_SEC = 7200
 --- 拉取失败后安静一会儿。限流期间连点刷新只会让恢复更慢。
 local COOLDOWN_SEC = 60
 
---- 自动刷新的最短间隔：窗口获得焦点时才考虑拉，且两次拉取之间至少隔这么久。
---- 焦点事件在切 pane、切 tab 时频繁触发，每次拉取都要跑一趟 gh。
---- 5 分钟节流避免频繁刷新；需要立刻看到最新就按「刷新」或 r。
-local AUTO_REFRESH_SEC = 300
+--- 任务板自动刷新间隔存在全局插件 kv 里，所有窗口与面板共享。
+local AUTO_REFRESH_KEY = "wb_auto_refresh_sec"
 
 --- 技能包查上游版本的最短间隔：手动刷新才查，且不能连点。
 --- 五套包的检查要各跑一次 gh，配额是共享的。
@@ -92,6 +91,14 @@ local INJECT_RESULT_KEY = "wb_inject_result"
 local REPO_KEY = "wb_repo"
 local SEQ_KEY = "wb_seq"
 local BLOCK_ID = "workbench"
+
+local function readAutoRefreshSec(): number
+	local ok, value = pcall(tern.kv.get, AUTO_REFRESH_KEY)
+	if ok then
+		return autorefresh.normalize(value)
+	end
+	return autorefresh.DEFAULT_SEC
+end
 
 type View = "skills" | "board" | "packs"
 type Workspace = "skills" | "prompts" | "terms" | "board" | "packs"
@@ -235,6 +242,10 @@ type State = {
 	packs: { packs.PackState },
 	-- 上次向上游检查版本的时刻；节流用，打开视图不发请求
 	packsCheckedAt: number?,
+	-- 自动刷新：只有聚焦且位于任务板页时才计时
+	autoFocused: boolean,
+	autoRefreshSec: number,
+	autoTimer: any?,
 }
 
 --- 清掉票详情里的六份数据：正文、正文错误、评论、评论总数、评论错误、loading 标志。
@@ -388,6 +399,9 @@ local function blank(): State
 		hasSkills = false,
 		packs = {},
 		packsCheckedAt = nil,
+		autoFocused = false,
+		autoRefreshSec = autorefresh.DEFAULT_SEC,
+		autoTimer = nil,
 	}
 end
 
@@ -1759,6 +1773,76 @@ local function openSkill(state: State, name: string)
 	state.overlay = { kind = "skill", name = name }
 end
 
+local function cancelAutoTimer(state: State)
+	local handle = state.autoTimer
+	state.autoTimer = nil
+	if handle then
+		pcall(function()
+			handle:cancel()
+		end)
+	end
+end
+
+local autoRefreshTick: (State, BlockCx) -> ()
+
+local function scheduleAutoRefresh(state: State, cx: BlockCx)
+	cancelAutoTimer(state)
+	local interval = readAutoRefreshSec()
+	state.autoRefreshSec = interval
+	local delay = autorefresh.waitSec({
+		focused = state.autoFocused,
+		onBoard = state.workspace == "board",
+		intervalSec = interval,
+		now = nowSec(),
+		lastLoadAt = state.lastLoadAt,
+		loading = state.loading,
+		cooldownUntil = state.cooldownUntil,
+		cooldownRepo = state.cooldownRepo,
+		repo = state.repo,
+	})
+	if delay == nil then
+		return
+	end
+	local ok, timer = pcall(function()
+		return tern.timer
+	end)
+	if not ok or type(timer) ~= "function" then
+		return
+	end
+	local scheduled, handle = pcall(timer, delay * 1000, function()
+		state.autoTimer = nil
+		autoRefreshTick(state, cx)
+	end)
+	if scheduled and handle then
+		state.autoTimer = handle
+	end
+end
+
+autoRefreshTick = function(state: State, cx: BlockCx)
+	local interval = readAutoRefreshSec()
+	state.autoRefreshSec = interval
+	local delay = autorefresh.waitSec({
+		focused = state.autoFocused,
+		onBoard = state.workspace == "board",
+		intervalSec = interval,
+		now = nowSec(),
+		lastLoadAt = state.lastLoadAt,
+		loading = state.loading,
+		cooldownUntil = state.cooldownUntil,
+		cooldownRepo = state.cooldownRepo,
+		repo = state.repo,
+	})
+	if delay == nil then
+		return
+	end
+	if delay > 0 then
+		scheduleAutoRefresh(state, cx)
+		return
+	end
+	loadBoard(state, cx)
+	scheduleAutoRefresh(state, cx)
+end
+
 -- ── 知识库的浮层与键盘 ─────────────────────────────────────────────
 tern.block.define(BLOCK_ID, {
 	init = function(cx: BlockCx, _args: { string }, saved: any): State
@@ -1863,6 +1947,7 @@ tern.block.define(BLOCK_ID, {
 			body = pack_view.view(state)
 		else
 			state.view = "board"
+			state.autoRefreshSec = readAutoRefreshSec()
 			body = board_ui.board(state, cx)
 		end
 		local main: Node = ui.col({
@@ -1888,6 +1973,10 @@ tern.block.define(BLOCK_ID, {
 			state.scrollTop = 0
 			state.scrollId = nil
 			state.message = nil
+			if state.workspace == "board" then
+				state.autoFocused = true
+			end
+			scheduleAutoRefresh(state, cx)
 			return true
 		end
 		if key.name == "escape" then
@@ -2142,6 +2231,10 @@ tern.block.define(BLOCK_ID, {
 				elseif id == "board" then
 					state.view = "board"
 				end
+				if id == "board" then
+					state.autoFocused = true
+				end
+				scheduleAutoRefresh(state, cx)
 				return
 			end
 		end
@@ -2166,8 +2259,30 @@ tern.block.define(BLOCK_ID, {
 				elseif id == "board" then
 					state.view = "board"
 				end
+				if id == "board" then
+					state.autoFocused = true
+				end
+				scheduleAutoRefresh(state, cx)
 				return
 			end
+		end
+		if ev.ev == "action" and type(ev.act) == "string" and string.sub(ev.act, 1, 11) == "auto-focus:" then
+			state.autoFocused = string.sub(ev.act, 12) == "1"
+			state.autoRefreshSec = readAutoRefreshSec()
+			scheduleAutoRefresh(state, cx)
+			return
+		end
+		if ev.ev == "change" and idIs("auto-refresh") then
+			local sec = autorefresh.parse(ev.value)
+			if not sec then
+				return
+			end
+			pcall(tern.kv.set, AUTO_REFRESH_KEY, sec)
+			state.autoRefreshSec = sec
+			state.autoFocused = true
+			state.message = if sec == 0 then "自动刷新已关闭" else "自动刷新已设为 " .. autorefresh.label(sec)
+			scheduleAutoRefresh(state, cx)
+			return
 		end
 		if state.workspace == "prompts" or state.workspace == "terms" then
 			knowledge.event(state, ev, cx)
@@ -2444,27 +2559,6 @@ tern.block.define(BLOCK_ID, {
 			requestInject(state, cx, commands.buildInjectionBody("总览", action_templates.render(action_templates.OVERVIEW, board_ui.templateVars(state))), "总览")
 			return
 		end
-		if act == "auto-reload" then
-			-- 窗口半边每次聚焦都戳一下；真正拉不拉由这里定，焦点本身不花配额。
-			-- 三道闸：正在拉 / 失败冷却中 / 距上次拉取不足 5 分钟。
-			-- 时钟拿不到就不刷：宁可少刷一次，也不能把节流闸整个绕过。
-			local now = nowSec()
-			if not now then
-				return
-			end
-			if state.loading then
-				return
-			end
-			if state.cooldownUntil and now < state.cooldownUntil
-				and (state.cooldownRepo == nil or state.cooldownRepo == state.repo) then
-				return
-			end
-			if state.lastLoadAt and now - state.lastLoadAt < AUTO_REFRESH_SEC then
-				return
-			end
-			loadBoard(state, cx)
-			return
-		end
 		if act == "reload" then
 			skill_load.load(state, cx.cwd)
 			loadPacks(state, cx)
@@ -2648,6 +2742,10 @@ tern.block.define(BLOCK_ID, {
 			end
 			inject(state, cx, commands.buildTicketCommand({ url = t.url, title = t.title, number = t.number, path = t.path, backend = state.backend }, tpl), t.title)
 		end
+	end,
+
+	unmount = function(state: State, _cx: BlockCx)
+		cancelAutoTimer(state)
 	end,
 
 	save = function(state: State): any

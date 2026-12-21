@@ -10,6 +10,7 @@ local sections = require("../tracker/sections")
 local action_templates = require("../tracker/templates")
 local timeline = require("../tracker/timeline")
 local tracker = require("../tracker/tracker")
+local autorefresh = require("./autorefresh")
 
 local ui = tern.ui
 local overlayPage = overlay.page
@@ -20,6 +21,11 @@ type BlockCx = any
 
 local M = {}
 local deps: { sendAction: any? } = {}
+
+local autoRefreshOptions: { any } = {}
+for _, item in ipairs(autorefresh.OPTIONS) do
+	table.insert(autoRefreshOptions, { value = tostring(item.sec), label = item.label })
+end
 
 function M.configure(d: { sendAction: any })
 	deps.sendAction = d.sendAction
@@ -542,6 +548,17 @@ local function boardView(state: State, cx: BlockCx): Node
 				.. (if hint ~= "" then " · " .. hint else ""),
 		}))
 	end
+	local autoRow: Node = ui.row({
+		ui.node("select", {
+			key = "auto-refresh",
+			label = "自动刷新",
+			variant = "quiet",
+			size = "sm",
+			value = tostring(state.autoRefreshSec or autorefresh.DEFAULT_SEC),
+			options = autoRefreshOptions,
+		}),
+	})
+	main[#main + 1] = autoRow
 	-- 判不出后端：说清卡在哪，并给下一步。别把别的仓库的票画在这。
 	if state.setupHint then
 		table.insert(main, ui.text(ui.span("没识别到跟踪器", "warning")))

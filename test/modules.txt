@@ -8,6 +8,7 @@ tracker/tracker
 tracker/boardstate
 tracker/timeline
 tracker/boardfilter
+board/autorefresh
 knowledge/kinds
 knowledge/templates
 knowledge/terms

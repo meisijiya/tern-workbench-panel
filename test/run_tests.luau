@@ -451,5 +451,41 @@ if parsed then
 	eq(timeline.footerText(3, 1, 5), "已显示 3 条 · 评论 1 / 5", "timeline footer with total")
 end
 
+-- autorefresh: 间隔选项与计时判定
+eq(autorefresh.DEFAULT_SEC, 300, "autorefresh default 300")
+eq(autorefresh.normalize(nil), 300, "autorefresh normalize nil")
+eq(autorefresh.normalize("bad"), 300, "autorefresh normalize bad")
+eq(autorefresh.normalize(999), 300, "autorefresh normalize unknown")
+eq(autorefresh.normalize(0), 0, "autorefresh normalize off")
+eq(autorefresh.parse("600"), 600, "autorefresh parse string")
+eq(autorefresh.parse(60), 60, "autorefresh parse number")
+eq(autorefresh.parse("bad"), nil, "autorefresh parse bad")
+eq(autorefresh.parse("61"), nil, "autorefresh parse unknown string")
+eq(autorefresh.label(60), "1 分钟", "autorefresh label 60")
+eq(autorefresh.label(999), "5 分钟", "autorefresh label fallback")
+local function wait(args)
+	return autorefresh.waitSec(args)
+end
+local baseWait = {
+	focused = true,
+	onBoard = true,
+	intervalSec = 300,
+	now = 10000,
+	lastLoadAt = 9900,
+	loading = false,
+}
+eq(wait({ focused = false, onBoard = true, intervalSec = 300, now = 10000, lastLoadAt = 9900, loading = false }), nil, "wait unfocused")
+eq(wait({ focused = true, onBoard = false, intervalSec = 300, now = 10000, lastLoadAt = 9900, loading = false }), nil, "wait not on board")
+eq(wait({ focused = true, onBoard = true, intervalSec = 0, now = 10000, lastLoadAt = 9900, loading = false }), nil, "wait off")
+eq(wait({ focused = true, onBoard = true, intervalSec = 300, now = nil, lastLoadAt = 9900, loading = false }), nil, "wait no clock")
+eq(wait({ focused = true, onBoard = true, intervalSec = 300, now = 10000, lastLoadAt = 9900, loading = true }), 1, "wait loading")
+eq(wait({ focused = true, onBoard = true, intervalSec = 300, now = 10000, lastLoadAt = 9900, loading = false, cooldownUntil = 10030, cooldownRepo = "a/b", repo = "a/b" }), 31, "wait cooldown same repo")
+eq(wait({ focused = true, onBoard = true, intervalSec = 300, now = 10000, lastLoadAt = 9900, loading = false, cooldownUntil = 10030, cooldownRepo = "a/b", repo = "c/d" }), 200, "wait cooldown other repo")
+eq(wait({ focused = true, onBoard = true, intervalSec = 300, now = 10000, lastLoadAt = 9900, loading = false, cooldownUntil = 10030, cooldownRepo = nil, repo = "c/d" }), 31, "wait cooldown no repo")
+eq(wait({ focused = true, onBoard = true, intervalSec = 60, now = 10000, lastLoadAt = 9900, loading = false, cooldownUntil = 20000, cooldownRepo = "a/b", repo = "a/b" }), 60, "wait cooldown clamps interval")
+eq(wait({ focused = true, onBoard = true, intervalSec = 300, now = 10000, lastLoadAt = nil, loading = false }), 0, "wait no last load")
+eq(wait({ focused = true, onBoard = true, intervalSec = 300, now = 10000, lastLoadAt = 9000, loading = false }), 0, "wait elapsed due")
+eq(wait(baseWait), 200, "wait remaining before due")
+
 print(string.format("%d passed, %d failed", passed, failed))
 assert(failed == 0)

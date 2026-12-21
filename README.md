@@ -25,7 +25,7 @@
 
 ## 环境要求
 
-- [Tern](https://tern.sh)（本仓库在 Tern `0.9.58` 上开发与验证）。
+- [Tern](https://tern.sh)（本仓库在 Tern `1.0.1` 上开发与验证）。
 - 使用 GitHub 任务板时，本机需安装并登录 `gh` CLI（`gh auth login`）。
 - 使用技能工作区时，本机需已安装技能包（例如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh)）；插件只读取本机安装结果，不安装、不升级技能。
 - 使用提示词命令同步与 agent 填入功能时，需要本机可用的 `omp` 环境与就近 agent 窗格。
@@ -61,11 +61,13 @@ tern plugin reload tern-workbench-panel
 
 任务板只读跟踪 work，不修改 issue、不写回任务票。
 
+自动刷新间隔在任务板页的「自动刷新」下拉中选择，默认 5 分钟；设置存入插件 kv，对所有面板生效。只有当前聚焦且位于任务板页的面板才计时和拉取，后台面板不发起请求。
+
 ### GitHub Issues 后端
 
 - 通过本机 `gh` CLI 读取当前仓库或选定仓库的 Issues、评论与时间线。
 - 支持按标签/状态筛选、按新到旧查询、加载已关闭票页、查看地图与子票阻塞关系。
-- GitHub 数据超过 2 小时标记为过期；聚焦面板会按节流策略刷新，底部 `刷新` 执行全量重拉并更新缓存，且忽略失败冷却。
+-- GitHub 数据超过 2 小时标记为过期；底部 `刷新` 执行全量重拉并更新缓存，且忽略失败冷却。
 - `加载更多` 只追加已关闭票页，不推进数据时刻与共享缓存时刻；`降序` / `升序` 位于筛选栏，只改变当前视野的渲染顺序，不改变查询方向与分页游标。
 
 ### 本地 `.scratch` 后端
@@ -104,6 +106,7 @@ tern plugin reload tern-workbench-panel
 host.luau                 # 宿主半边：状态、数据获取、视图节点树与事件路由
 window.luau               # 窗口半边：命令、动作通道、底部组件与通知
 src/lib/
+  board/autorefresh.luau  # 任务板自动刷新间隔与计时判定
   board/ui.luau           # 任务板三视图与详情
   common/                 # 公共 UI/文本/工作区/浮层工具
   knowledge/              # 提示词与术语库、过滤、同步、迁移与命令文件
