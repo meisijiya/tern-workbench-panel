@@ -160,7 +160,7 @@ if [ "$active" != "$expected" ]; then
 	exit 1
 fi
 
-"$tern_bin" ctl --control "$port" palette "Tern 工作台" >/dev/null
+"$tern_bin" ctl --control "$port" palette "matt工作台" >/dev/null
 "$tern_bin" ctl --control "$port" key Return >/dev/null
 sleep 2
 tree="$("$tern_bin" ctl --control "$port" tree 2>/dev/null || true)"

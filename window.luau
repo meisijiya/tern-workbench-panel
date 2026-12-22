@@ -84,7 +84,7 @@ local function openPanel(cx: WindowCx)
 	rememberAgent(cx)
 	local pane = cx:new_block(KIND, nil, "beside")
 	if pane == nil then
-		cx:toast("error", "Tern 工作台没有加载", "把插件装在运行面板的机器上。")
+		cx:toast("error", "matt工作台没有加载", "把插件装在运行面板的机器上。")
 	end
 end
 
@@ -694,7 +694,7 @@ end
 
 tern.command({
 	id = "panel",
-	title = "Tern 工作台",
+	title = "matt工作台",
 	description = "打开任务板、技能、提示词与术语工作台",
 	icon = "list",
 	run = openPanel,

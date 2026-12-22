@@ -1910,15 +1910,15 @@ tern.block.define(BLOCK_ID, {
 	title = function(state: State): string
 		if state.workspace == "prompts" or state.workspace == "terms" then
 			local kind = knowledge.kindOf(state)
-			return string.format("Tern 工作台 · %s %d", if kind == kinds.TERM then "术语" else "提示词", #knowledge.all(state, kind))
+			return string.format("matt工作台 · %s %d", if kind == kinds.TERM then "术语" else "提示词", #knowledge.all(state, kind))
 		elseif state.workspace == "skills" then
-			return string.format("Tern 工作台 · 技能 %d", #state.skills)
+			return string.format("matt工作台 · 技能 %d", #state.skills)
 		elseif state.workspace == "board" then
-			return string.format("Tern 工作台 · 前沿 %d", #tracker.computeFrontier(state.tickets))
+			return string.format("matt工作台 · 前沿 %d", #tracker.computeFrontier(state.tickets))
 		elseif state.workspace == "packs" then
-			return string.format("Tern 工作台 · 技能包 %d", #state.packs)
+			return string.format("matt工作台 · 技能包 %d", #state.packs)
 		end
-		return "Tern 工作台"
+		return "matt工作台"
 	end,
 
 	view = function(state: State, cx: BlockCx): BlockView

@@ -25,7 +25,7 @@ tern ctl --control 17311 session switch e2e-dev
 ## 驱动面板
 
 ```bash
-tern ctl --control 17311 palette "Tern 工作台"
+tern ctl --control 17311 palette "matt工作台"
 tern ctl --control 17311 key Return
 tern ctl --control 17311 tree
 tern ctl --control 17311 tree '.sf-item'

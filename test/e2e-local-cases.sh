@@ -224,7 +224,7 @@ if tree | grep -qF '刷新'; then
 	echo "e2e-local: 复用已开的面板"
 else
 	cat > "$TMP/open.sc" <<EOF
-palette "Tern 工作台"
+palette "matt工作台"
 wait 1500
 key return
 wait 8000
