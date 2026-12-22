@@ -46,6 +46,19 @@ M.PACKS = {
 		},
 	},
 	{
+		id = "oil-dev-skills",
+		title = "oil-dev 工程治理技能组",
+		purpose = "工程化开发与目录治理：仓内探索、风险审查、零行为变化重构与全仓体检（只收录与现有技能互补的 4 项）",
+		repo = "oil-oil/oil-dev-skills",
+		skillNames = { "oil-explore", "oil-code-review", "oil-refactor", "oil-govern" },
+		install = {
+			"npx skills add oil-oil/oil-dev-skills --skill oil-explore",
+			"npx skills add oil-oil/oil-dev-skills --skill oil-code-review",
+			"npx skills add oil-oil/oil-dev-skills --skill oil-refactor",
+			"npx skills add oil-oil/oil-dev-skills --skill oil-govern",
+		},
+	},
+	{
 		id = "answer-me-with-html",
 		title = "answer-me-with-html",
 		purpose = "把结论渲染成单页可视化；收尾报告用它出图",

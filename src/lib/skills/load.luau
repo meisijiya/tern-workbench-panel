@@ -68,24 +68,27 @@ function M.load(state: State, cwd: string?)
 		if okReg and type(textReg) == "string" then
 			regText = textReg
 		end
-		for _, name in ipairs(extra.NAMES) do
-			if not have[name] then
-				local hit = paths.findSkillDir({
-					home = home,
-					name = name,
-					registryText = regText,
-					projectRoot = state.root or cwd,
-					cachePrefix = "cursor-plugins___",
-				})
-				if hit then
-					local skPath = hit.root .. "/SKILL.md"
-					local ok, text = pcall(tern.fs.read, skPath)
-					if ok and type(text) == "string" then
-						local sk = skills.parseSkill(hit.root, skPath, text)
-						if sk then
-							sk.origin = extra.LABEL
-							sk.category = extra.LABEL
-							table.insert(visible, sk)
+		for _, group in ipairs(extra.GROUPS) do
+			for _, name in ipairs(group.names) do
+				if not have[name] then
+					local hit = paths.findSkillDir({
+						home = home,
+						name = name,
+						registryText = regText,
+						projectRoot = state.root or cwd,
+						cachePrefix = group.cachePrefix,
+					})
+					if hit then
+						local skPath = hit.root .. "/SKILL.md"
+						local ok, text = pcall(tern.fs.read, skPath)
+						if ok and type(text) == "string" then
+							local sk = skills.parseSkill(hit.root, skPath, text)
+							if sk then
+								sk.origin = group.label
+								sk.category = group.label
+								have[name] = true
+								table.insert(visible, sk)
+							end
 						end
 					end
 				end

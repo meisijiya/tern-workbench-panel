@@ -1,7 +1,6 @@
 --!strict
 -- 技能页：每个泳道一张可折叠卡片。
 
-local extra = require("./extra")
 local lanes = require("./lanes")
 local load = require("./load")
 local skills = require("./skills")
@@ -58,7 +57,6 @@ function M.view(state: State): Node
 			if s then
 				table.insert(items, {
 					label = { ui.span(s.name, "strong") },
-					detail = if s.origin then { ui.span(extra.summary(s.name, s.description), "muted") } else nil,
 					value = "/skill:" .. s.name,
 					icon = "sparkle",
 					tone = if s.name == state.skillSel then "accent" else nil,

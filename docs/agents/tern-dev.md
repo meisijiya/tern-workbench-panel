@@ -97,7 +97,7 @@ bash test/e2e.sh --launch                             # 完整端到端，需要
 ## 代码入口
 
 - `host.luau`：块定义、状态、知识/任务板视图、事件路由。
-- `src/lib/skills/load.luau`：Matt 与 cursor/plugins 技能发现、泳道归组。
+- `src/lib/skills/load.luau`：Matt、cursor/plugins 与 oil-dev-skills 技能发现、泳道归组。
 - `src/lib/skills/view.luau`：技能页泳道卡片。
 - `src/lib/skills/packs_view.luau`：技能包页。
 - `src/lib/skills/overlay.luau`：技能详情浮层。

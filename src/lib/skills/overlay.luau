@@ -45,7 +45,10 @@ function M.view(state: State): Node
 			end
 			table.insert(head, ui.text(title))
 			if s.origin then
-				table.insert(body, ui.text(ui.span(extra.summary(s.name, s.description), "strong")))
+				local summary = extra.summaryFor(s.name)
+				if summary then
+					table.insert(body, ui.text(ui.span(summary, "strong")))
+				end
 			end
 			if s.description and s.description ~= "" then
 				table.insert(body, ui.text(ui.span(s.description, "muted")))

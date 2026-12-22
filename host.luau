@@ -14,7 +14,6 @@ local boardstate = require("./src/lib/tracker/boardstate")
 local commands = require("./src/lib/tracker/commands")
 local errors = require("./src/lib/tracker/errors")
 local timeline = require("./src/lib/tracker/timeline")
-local extra = require("./src/lib/skills/extra")
 local lanes = require("./src/lib/skills/lanes")
 local skill_load = require("./src/lib/skills/load")
 local skill_view = require("./src/lib/skills/view")
@@ -83,7 +82,7 @@ local COOLDOWN_SEC = 60
 local AUTO_REFRESH_KEY = "wb_auto_refresh_sec"
 
 --- 技能包查上游版本的最短间隔：手动刷新才查，且不能连点。
---- 五套包的检查要各跑一次 gh，配额是共享的。
+--- 每套包的检查要各跑一次 gh，配额是共享的。
 local PACK_CHECK_SEC = 300
 
 local ACTION_KEY = "wb_action"

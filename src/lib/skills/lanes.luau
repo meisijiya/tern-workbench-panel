@@ -18,7 +18,7 @@ export type Lane = {
 	skills: { string },
 }
 
---- 六条泳道；Matt 五条取自 spec §4，「土豆姐」收录 cursor/plugins 的独立技能，未命中的落入「旁路与专项」。
+--- 七条泳道；Matt 五条取自 spec §4，「工程治理」收录 oil-dev-skills 的独立技能，「土豆姐」收录 cursor/plugins 的独立技能，未命中的落入「旁路与专项」。
 local LANES: { Lane } = {
 	{ id = "entry", title = "入口", hint = "想法没成形、有 bug 要定位、不知道该做哪个 → 从这里进",
 		skills = { "ask-matt", "triage", "diagnosing-bugs", "wayfinder", "grill-with-docs" } },
@@ -28,6 +28,8 @@ local LANES: { Lane } = {
 		skills = { "implement", "implement-spec", "tdd" } },
 	{ id = "review", title = "审查与交付", hint = "代码写完：审 diff、发 PR、复盘这次哪里跑偏",
 		skills = { "code-review", "pr", "retro" } },
+	{ id = "oil", title = "工程治理", hint = "工程化开发与目录治理：仓内探索、风险审查、零行为变化重构与全仓体检",
+		skills = { "oil-explore", "oil-code-review", "oil-refactor", "oil-govern" } },
 	{ id = "cursor", title = "土豆姐", source = "土豆姐", hint = "从 cursor/plugins 吸收的独立能力：影响面、证据验证、纠错、基准与去 AI 味",
 		skills = { "blast-radius", "verify-this", "correct", "benchmark-checklist", "unslop" } },
 	{ id = "side", title = "旁路与专项", hint = "不在主干流程上的一次性技能：调研、原型、人肉步骤、交接",

@@ -10,7 +10,7 @@
 
 | 工作区 | 能力 |
 | --- | --- |
-| 技能 | 只读浏览本机已安装的 Matt 技能包与 cursor/plugins 外部包；按泳道分组，查看中文摘要与正文，一键填入或发送到就近 agent 输入框。 |
+| 技能 | 只读浏览本机已安装的 Matt 技能包、cursor/plugins 与 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 外部技能；按泳道分组，在详情中查看摘要、描述与正文，一键填入或发送到就近 agent 输入框。 |
 | 提示词 | 浏览、搜索、筛选、排序与编辑提示词模板；支持自定义条目、详情浮层、填入/发送/复制，以及把提示词同步为 `~/.omp/agent/commands/<name>.md` 命令文件。 |
 | 术语 | 浏览预置与自定义术语，按分类、标签、别名搜索；详情展示中英文名、定义、正文、来源与相关术语。术语不写命令文件。 |
 | 任务板 | 只读浏览 GitHub Issues 或仓库内的 `.scratch` Markdown 任务板，提供票列表、地图详情、票详情、前沿与阻塞关系、评论/时间线以及本地票正文。 |
@@ -27,7 +27,7 @@
 
 - [Tern](https://tern.sh)（本仓库在 Tern `1.0.1` 上开发与验证）。
 - 使用 GitHub 任务板时，本机需安装并登录 `gh` CLI（`gh auth login`）。
-- 使用技能工作区时，本机需已安装技能包（例如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh)）；插件只读取本机安装结果，不安装、不升级技能。
+- 使用技能工作区时，本机需已安装技能包（例如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh) 与 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills)）；插件只读取本机安装结果，不安装、不升级技能。
 - 使用提示词命令同步与 agent 填入功能时，需要本机可用的 `omp` 环境与就近 agent 窗格。
 
 ## 安装
