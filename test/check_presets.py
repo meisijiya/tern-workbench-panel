@@ -3,8 +3,8 @@ root = pathlib.Path(__file__).resolve().parent.parent
 prompts = list((root / 'presets' / 'prompts').glob('*.md'))
 terms = list((root / 'presets' / 'terms').glob('*.md'))
 errors = []
-if len(prompts) != 37:
-    errors.append(f'prompt count {len(prompts)} != 37')
+if len(prompts) != 38:
+    errors.append(f'prompt count {len(prompts)} != 38')
 cats = collections.Counter()
 ids = set()
 for path in terms:
@@ -36,4 +36,4 @@ if dict(cats) != expected:
 if errors:
     print('\n'.join(errors))
     sys.exit(1)
-print('presets ok: 37 prompts, 51 terms')
+print('presets ok: 38 prompts, 51 terms')
