@@ -487,5 +487,21 @@ eq(wait({ focused = true, onBoard = true, intervalSec = 300, now = 10000, lastLo
 eq(wait({ focused = true, onBoard = true, intervalSec = 300, now = 10000, lastLoadAt = 9000, loading = false }), 0, "wait elapsed due")
 eq(wait(baseWait), 200, "wait remaining before due")
 
+-- askresult: try_ask 状态归类
+local accepted = askresult.classify(true, { status = "accepted" })
+check(accepted.ok and not accepted.queued, "ask accepted")
+local queued = askresult.classify(true, { status = "queued" })
+check(queued.ok and queued.queued, "ask queued")
+local busy = askresult.classify(true, { status = "busy" })
+check(not busy.ok and not busy.queued and busy.detail ~= nil, "ask busy")
+local exited = askresult.classify(true, { status = "exited" })
+eq(exited.detail, "agent 已退出。", "ask exited detail")
+local callErr = askresult.classify(false, "boom")
+check(not callErr.ok and callErr.detail == "boom", "ask call error")
+local unknown = askresult.classify(true, { status = "other" })
+check(not unknown.ok and unknown.detail == "agent 拒绝接收", "ask unknown status")
+local malformed = askresult.classify(true, nil)
+check(not malformed.ok, "ask malformed result")
+
 print(string.format("%d passed, %d failed", passed, failed))
 assert(failed == 0)

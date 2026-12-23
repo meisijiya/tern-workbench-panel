@@ -1312,7 +1312,9 @@ local function readResult(state: State)
 		else "填入"
 	state.pendingKind = nil
 	local errorText = tostring(value.error or "")
-	if ok2 then
+	if ok2 and value.queued == true then
+		state.message = "已排队：" .. tostring(value.name or "")
+	elseif ok2 then
 		state.message = (if verb == "打开文档" then "已打开文档：" else "已" .. verb .. "：") .. tostring(value.name or "")
 	elseif string.find(errorText, "复制", 1, true) then
 		state.message = "未" .. verb .. "：" .. tostring(value.name or "") .. "；正文已复制到剪贴板"

@@ -154,12 +154,15 @@ nudge="$("$tern_bin" ls --json | python -c '
 import json, sys
 data = json.load(sys.stdin)
 for session in data.get("sessions", []):
+    blocks = []
     for tab in session.get("tabs", []):
-        for block in tab.get("blocks", []):
-            program = block.get("program") or ""
-            if block.get("id") and not program.startswith("tern-workbench-panel"):
-                print(block["id"])
-                raise SystemExit
+        blocks.extend(tab.get("blocks", []))
+    blocks.extend(session.get("parked", []))
+    for block in blocks:
+        program = block.get("program") or ""
+        if block.get("id") and not program.startswith("tern-workbench-panel"):
+            print(block["id"])
+            raise SystemExit
 ')"
 if [ -n "$nudge" ]; then
 	"$tern_bin" focus "$nudge" >/dev/null 2>&1 || true

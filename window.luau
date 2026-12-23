@@ -13,6 +13,7 @@ local util = require("./src/lib/common/util")
 local catalog = require("./src/lib/knowledge/catalog")
 local library = require("./src/lib/knowledge/library")
 local kfilter = require("./src/lib/knowledge/filter")
+local askresult = require("./src/lib/common/askresult")
 
 local KIND = "tern-workbench-panel.workbench"
 local ACTION_KEY = "wb_action"
@@ -336,6 +337,14 @@ local function removeResultNotification(cx: WindowCx)
 	end)
 end
 
+--- 发送正文，按 try_ask 的受理状态区分立即发送、排队、正忙与已退出。
+local function askAgent(cx: WindowCx, pane: number, body: string): askresult.Outcome
+	local ok, result = pcall(function()
+		return cx.agents:try_ask(pane, body)
+	end)
+	return askresult.classify(ok, result)
+end
+
 --- 执行宿主半边发来的请求。
 ---
 --- kv 是全局的（所有窗口共享），所以要用 pane 归属来区分是哪个窗口的请求：
@@ -519,25 +528,32 @@ local function handleAction(cx: WindowCx)
 			end)
 			return
 		end
-		local sent, sendErr = pcall(function()
-			cx.agents:ask(target, action.body)
-		end)
-		if sent then
+		local outcome = askAgent(cx, target, action.body)
+		if outcome.ok then
 			clearAlert(cx, target)
+		end
+		local errorText = ""
+		if not outcome.ok then
+			local copyErr = copyOrErr(cx, action.body)
+			local tail = if copyErr then "剪贴板也写不进去：" .. copyErr else "正文已复制到剪贴板。"
+			errorText = (outcome.detail or "agent 拒绝接收") .. "；" .. tail
 		end
 		pcall(function()
 			tern.kv.set(INJECT_RESULT_KEY, {
 				seq = seq,
-				ok = sent,
+				ok = outcome.ok,
+				queued = outcome.queued,
 				name = tostring(action.name or ""),
-				error = if sent then "" else tostring(sendErr),
+				error = errorText,
 			})
 			cx.session:event(pane, { ev = "action", id = "dock.actions.refresh", act = "refresh" })
 		end)
-		if sent then
+		if outcome.ok and outcome.queued then
+			alertUser(cx, "info", "已排队：" .. tostring(action.name or ""), "agent 正忙，正文会在空闲后发送。", target)
+		elseif outcome.ok then
 			alertUser(cx, "success", "已发送：" .. tostring(action.name or ""), "正文已进 agent 输入框并提交。", target)
 		else
-			alertUser(cx, "error", "发送失败：" .. tostring(action.name or ""), tostring(sendErr), target)
+			alertUser(cx, "error", "发送失败：" .. tostring(action.name or ""), errorText, target)
 		end
 		return
 	end
@@ -728,14 +744,17 @@ tern.command({
 				c:toast(if copyErr then "error" else "info", "已复制：" .. item.label, if copyErr then copyErr else "没有聚焦的 agent")
 				return
 			end
-			local ok = pcall(function()
-				c.agents:ask(agent, item.body)
-			end)
-			if ok then
+			local outcome = askAgent(c, agent, item.body)
+			if outcome.ok then
 				clearAlert(c, agent)
-				c:toast("success", "已发送：" .. item.label, "正文已进 agent 输入框并提交。")
+				if outcome.queued then
+					c:toast("info", "已排队：" .. item.label, "agent 正忙，正文会在空闲后发送。")
+				else
+					c:toast("success", "已发送：" .. item.label, "正文已进 agent 输入框并提交。")
+				end
 			else
-				c:toast("error", "发送失败：" .. item.label, if copyErr then copyErr else "agent 拒绝接收")
+				local tail = if copyErr then "剪贴板也写不进去：" .. copyErr else "正文已复制到剪贴板。"
+				c:toast("error", "发送失败：" .. item.label, (outcome.detail or "agent 拒绝接收") .. "；" .. tail)
 			end
 		end)
 	end,
