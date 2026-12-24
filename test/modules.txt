@@ -19,3 +19,8 @@ knowledge/filter
 knowledge/ompcmd
 knowledge/sync
 knowledge/migrate
+skills/paths
+skills/skills
+skills/extra
+skills/lanes
+skills/packs

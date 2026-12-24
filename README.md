@@ -46,8 +46,8 @@ tern plugin reload tern-workbench-panel
 
 | 工作区 | 能力 |
 | --- | --- |
-| 技能 | 只读浏览本机已安装的 Matt 技能包、cursor/plugins 与 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 外部技能；按泳道分组，在详情中查看摘要、描述与正文，一键填入或发送到就近 agent 输入框。 |
-| 提示词 | 预置 38 条提示词模板，支持浏览、搜索、筛选、排序与编辑；支持自定义条目、详情浮层、填入/发送/复制，以及把提示词同步为 `~/.omp/agent/commands/<name>.md` 命令文件。 |
+| 技能 | 只读浏览本机已安装的 Matt 技能包、cursor/plugins（pstack 与 cursor-team-kit）与 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 外部技能；按泳道分组，在详情中查看摘要、描述与正文，一键填入或发送到就近 agent 输入框。 |
+| 提示词 | 预置 44 条提示词模板，支持浏览、搜索、筛选、排序与编辑；支持自定义条目、详情浮层、填入/发送/复制，以及把提示词同步为 `~/.omp/agent/commands/<name>.md` 命令文件。 |
 | 术语 | 浏览预置与自定义术语，按分类、标签、别名搜索；详情展示中英文名、定义、正文、来源与相关术语。术语不写命令文件。 |
 | 任务板 | 只读浏览 GitHub Issues 或仓库内的 `.scratch` Markdown 任务板，提供票列表、地图详情、票详情、前沿与阻塞关系、评论/时间线以及本地票正文。 |
 | 技能包 | 查看已发现的技能包来源、安装状态与版本信息，提供安装命令参考，不代替用户执行安装或升级。 |
@@ -58,6 +58,7 @@ tern plugin reload tern-workbench-panel
 - 列表条目直接打开详情浮层；编辑与手动排序进入整页视图。
 - 页面滚离顶部后底部出现“回到顶部”；动作结果在 Tern 处于后台时发送系统通知，点击可回到对应 agent。
 - Markdown 相对路径按仓库根目录（知识库/任务板）或技能目录（技能正文）解析，代码块 Run 使用同一目录。
+- `oil-dev` 系列技能可选读取目标仓库 `AGENTS.md` 的 `oil-dev` 小节与 `~/.oil-dev/preferences.md`；未配置时按各技能默认档位执行。
 
 ### 任务板
 

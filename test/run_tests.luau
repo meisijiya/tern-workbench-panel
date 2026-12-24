@@ -503,5 +503,76 @@ check(not unknown.ok and unknown.detail == "agent 拒绝接收", "ask unknown st
 local malformed = askresult.classify(true, nil)
 check(not malformed.ok, "ask malformed result")
 
+-- skills: 外部技能组、泳道与技能包清单一致
+local function checkSameNames(label: string, expected: { string }, actual: { string })
+	eq(#actual, #expected, label .. " count")
+	local seen: { [string]: boolean } = {}
+	for _, name in ipairs(actual) do
+		seen[name] = true
+	end
+	for _, name in ipairs(expected) do
+		check(seen[name] == true, label .. " covers " .. name)
+	end
+end
+
+local function checkSkillCatalog()
+	local groups: { [string]: typeof(extra.GROUPS[1]) } = {}
+	for _, group in ipairs(extra.GROUPS) do
+		groups[group.id] = group
+	end
+	local cursorGroup = groups["cursor"]
+	local oilGroup = groups["oil"]
+	check(cursorGroup ~= nil, "skills cursor group exists")
+	check(oilGroup ~= nil, "skills oil group exists")
+	if cursorGroup == nil or oilGroup == nil then
+		return
+	end
+	eq(#cursorGroup.names, 20, "skills cursor names count")
+	local cursorNames: { [string]: boolean } = {}
+	for _, name in ipairs(cursorGroup.names) do
+		check(not cursorNames[name], "skills cursor name unique " .. name)
+		cursorNames[name] = true
+		check(extra.summaryFor(name) ~= nil, "skills cursor summary " .. name)
+	end
+	eq(#oilGroup.names, 4, "skills oil names count")
+
+	local lanesById: { [string]: typeof(lanes.LANES[1]) } = {}
+	for _, lane in ipairs(lanes.LANES) do
+		lanesById[lane.id] = lane
+	end
+	local cursorLane = lanesById["cursor"]
+	check(cursorLane ~= nil, "skills cursor lane exists")
+	if cursorLane ~= nil then
+		checkSameNames("skills cursor lane", cursorGroup.names, cursorLane.skills)
+	end
+
+	local cursorPack = packs.byId("cursor-plugins")
+	check(cursorPack ~= nil and cursorPack.skillNames ~= nil, "skills cursor pack exists")
+	if cursorPack ~= nil and cursorPack.skillNames ~= nil then
+		checkSameNames("skills cursor pack", cursorGroup.names, cursorPack.skillNames)
+	end
+
+	local oilPack = packs.byId("oil-dev-skills")
+	check(oilPack ~= nil and oilPack.skillNames ~= nil, "skills oil pack exists")
+	if oilPack ~= nil and oilPack.skillNames ~= nil then
+		eq(#oilPack.skillNames, #oilGroup.names, "skills oil pack count")
+		for i, name in ipairs(oilGroup.names) do
+			eq(oilPack.skillNames[i], name, "skills oil pack order " .. name)
+		end
+	end
+
+	local grouped = lanes.groupSkills({ { name = "architect" }, { name = "oil-explore" }, { name = "unknown-skill" } })
+	local laneOfName: { [string]: string } = {}
+	for _, lane in ipairs(grouped) do
+		for _, name in ipairs(lane.skills) do
+			laneOfName[name] = lane.id
+		end
+	end
+	eq(laneOfName["architect"], "cursor", "skills group architect to cursor")
+	eq(laneOfName["oil-explore"], "oil", "skills group oil-explore to oil")
+	eq(laneOfName["unknown-skill"], "side", "skills group unknown to side")
+end
+checkSkillCatalog()
+
 print(string.format("%d passed, %d failed", passed, failed))
 assert(failed == 0)
