@@ -102,7 +102,7 @@ tern plugin reload tern-workbench-panel
 
 ## 环境要求
 
-- [Tern](https://tern.sh)（本仓库在 Tern `1.0.2` 上开发与验证）。
+- [Tern](https://tern.sh)（本仓库在 Tern `1.0.3` 上开发与验证）。
 - 使用 GitHub 任务板时，本机需安装并登录 `gh` CLI（`gh auth login`）。
 - 使用技能工作区时，本机需已安装技能包（例如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh) 与 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills)）；插件只读取本机安装结果。
 - 使用提示词命令同步与 agent 填入功能时，需要本机可用的 `omp` 环境与就近 agent 窗格。
