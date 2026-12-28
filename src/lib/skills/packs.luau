@@ -36,7 +36,7 @@ M.PACKS = {
 	{
 		id = "cursor-plugins",
 		title = "土豆姐技能合集",
-		purpose = "从 cursor/plugins 的 pstack 与 cursor-team-kit 吸收的 20 个独立技能；技能视图单独成泳道并打「土豆姐」标签",
+		purpose = "从 cursor/plugins 的 pstack 与 cursor-team-kit 吸收的 18 个独立技能；技能视图单独成泳道并打「土豆姐」标签",
 		repo = "cursor/plugins",
 		skillNames = {
 			"blast-radius",
@@ -44,7 +44,6 @@ M.PACKS = {
 			"correct",
 			"benchmark-checklist",
 			"unslop",
-			"architect",
 			"why",
 			"technical-writing",
 			"thermo-nuclear-code-quality-review",
@@ -57,26 +56,34 @@ M.PACKS = {
 			"loop-on-ci",
 			"fix-merge-conflicts",
 			"get-pr-comments",
-			"new-branch-and-pr",
 			"make-pr-easy-to-review",
 		},
 		install = {
 			"git clone https://github.com/cursor/plugins cursor-plugins",
-			"cp -r cursor-plugins/pstack/skills/{blast-radius,correct,benchmark-checklist,unslop,architect,why,technical-writing} ~/.omp/agent/skills/",
-			"cp -r cursor-plugins/cursor-team-kit/skills/{verify-this,thermo-nuclear-code-quality-review,deslop,control-ui,control-cli,pr-review-canvas,check-compiler-errors,fix-ci,loop-on-ci,fix-merge-conflicts,get-pr-comments,new-branch-and-pr,make-pr-easy-to-review} ~/.omp/agent/skills/",
+			"cp -r cursor-plugins/pstack/skills/{blast-radius,correct,benchmark-checklist,unslop,why,technical-writing} ~/.omp/agent/skills/",
+			"cp -r cursor-plugins/cursor-team-kit/skills/{verify-this,thermo-nuclear-code-quality-review,deslop,control-ui,control-cli,pr-review-canvas,check-compiler-errors,fix-ci,loop-on-ci,fix-merge-conflicts,get-pr-comments,make-pr-easy-to-review} ~/.omp/agent/skills/",
 		},
 	},
 	{
 		id = "oil-dev-skills",
 		title = "oil-dev 工程治理技能组",
-		purpose = "工程化开发与目录治理：仓内探索、风险审查、零行为变化重构与全仓体检（只收录与现有技能互补的 4 项；目标仓库 AGENTS.md 的 oil-dev 小节与 ~/.oil-dev/preferences.md 为可选配置，缺失时按默认执行）",
+		purpose = "工程化开发与目录治理：仓内探索、零行为变化重构与全仓体检（只收录 3 项；开发约定由 oil-govern 生成到 AGENTS.md 的 oil-dev 小节，个人偏好由 oil-explore 的 preferences.py 读写，缺失时按默认执行）",
 		repo = "oil-oil/oil-dev-skills",
-		skillNames = { "oil-explore", "oil-code-review", "oil-refactor", "oil-govern" },
+		skillNames = { "oil-explore", "oil-refactor", "oil-govern" },
 		install = {
 			"npx skills add oil-oil/oil-dev-skills --skill oil-explore",
-			"npx skills add oil-oil/oil-dev-skills --skill oil-code-review",
 			"npx skills add oil-oil/oil-dev-skills --skill oil-refactor",
 			"npx skills add oil-oil/oil-dev-skills --skill oil-govern",
+		},
+	},
+	{
+		id = "oil-skill-creator",
+		title = "oil-skill-creator",
+		purpose = "把 Skill 当产品来创建、评审、整改与发布：补足静态检查、评估基线与商业化规划；文档写法由 matt 的 writing-for-agents 负责",
+		repo = "oil-oil/oil-skill-creator",
+		skillName = "oil-skill-creator",
+		install = {
+			"npx skills add oil-oil/oil-skill-creator",
 		},
 	},
 	{

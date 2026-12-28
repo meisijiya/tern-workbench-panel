@@ -587,14 +587,15 @@ case_run "总览注入有鼠标入口" "$TMP/overview.sc" \
 	"click-btn-until:注入:填入:20000" \
 	"lacks:待注入确认"
 
-# 12. 技能包视图：六套外部包的卡在，且有自己的刷新按钮
+# 12. 技能包视图：七套外部包的卡在，且有自己的刷新按钮
 cat > "$TMP/packs.sc" <<EOF
 wait 100
 EOF
-case_run "技能包视图列出六套外部包，刷新按钮能点" "$TMP/packs.sc" \
+case_run "技能包视图列出七套外部包，刷新按钮能点" "$TMP/packs.sc" \
 	"click-btn-until:技能包:外部技能包:15000" \
 	"has:mattpocock 技能组" \
 	"has:oil-dev 工程治理技能组" \
+	"has:oil-skill-creator" \
 	"has:answer-me-with-html" \
 	"has:find-skills" \
 	"has:taste-skill" \

@@ -527,7 +527,7 @@ local function checkSkillCatalog()
 	if cursorGroup == nil or oilGroup == nil then
 		return
 	end
-	eq(#cursorGroup.names, 20, "skills cursor names count")
+	eq(#cursorGroup.names, 18, "skills cursor names count")
 	local cursorNames: { [string]: boolean } = {}
 	for _, name in ipairs(cursorGroup.names) do
 		check(not cursorNames[name], "skills cursor name unique " .. name)
@@ -535,6 +535,9 @@ local function checkSkillCatalog()
 		check(extra.summaryFor(name) ~= nil, "skills cursor summary " .. name)
 	end
 	eq(#oilGroup.names, 4, "skills oil names count")
+	for _, name in ipairs(oilGroup.names) do
+		check(extra.summaryFor(name) ~= nil, "skills oil summary " .. name)
+	end
 
 	local lanesById: { [string]: typeof(lanes.LANES[1]) } = {}
 	for _, lane in ipairs(lanes.LANES) do
@@ -552,24 +555,40 @@ local function checkSkillCatalog()
 		checkSameNames("skills cursor pack", cursorGroup.names, cursorPack.skillNames)
 	end
 
-	local oilPack = packs.byId("oil-dev-skills")
-	check(oilPack ~= nil and oilPack.skillNames ~= nil, "skills oil pack exists")
-	if oilPack ~= nil and oilPack.skillNames ~= nil then
-		eq(#oilPack.skillNames, #oilGroup.names, "skills oil pack count")
-		for i, name in ipairs(oilGroup.names) do
-			eq(oilPack.skillNames[i], name, "skills oil pack order " .. name)
-		end
+	local oilLane = lanesById["oil"]
+	check(oilLane ~= nil, "skills oil lane exists")
+	if oilLane ~= nil then
+		checkSameNames("skills oil lane", oilGroup.names, oilLane.skills)
 	end
 
-	local grouped = lanes.groupSkills({ { name = "architect" }, { name = "oil-explore" }, { name = "unknown-skill" } })
+	local oilPack = packs.byId("oil-dev-skills")
+	check(oilPack ~= nil and oilPack.skillNames ~= nil, "skills oil pack exists")
+	local creatorPack = packs.byId("oil-skill-creator")
+	check(creatorPack ~= nil and creatorPack.skillName == "oil-skill-creator", "skills oil-skill-creator pack exists")
+	if oilPack ~= nil and oilPack.skillNames ~= nil and creatorPack ~= nil and creatorPack.skillName then
+		local expected: { string } = {}
+		for _, name in ipairs(oilPack.skillNames) do
+			table.insert(expected, name)
+		end
+		table.insert(expected, creatorPack.skillName)
+		checkSameNames("skills oil group", expected, oilGroup.names)
+	end
+
+	local grouped = lanes.groupSkills({
+		{ name = "verify-this" },
+		{ name = "oil-explore" },
+		{ name = "oil-skill-creator" },
+		{ name = "unknown-skill" },
+	})
 	local laneOfName: { [string]: string } = {}
 	for _, lane in ipairs(grouped) do
 		for _, name in ipairs(lane.skills) do
 			laneOfName[name] = lane.id
 		end
 	end
-	eq(laneOfName["architect"], "cursor", "skills group architect to cursor")
+	eq(laneOfName["verify-this"], "cursor", "skills group verify-this to cursor")
 	eq(laneOfName["oil-explore"], "oil", "skills group oil-explore to oil")
+	eq(laneOfName["oil-skill-creator"], "oil", "skills group oil-skill-creator to oil")
 	eq(laneOfName["unknown-skill"], "side", "skills group unknown to side")
 end
 checkSkillCatalog()

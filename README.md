@@ -46,7 +46,7 @@ tern plugin reload tern-workbench-panel
 
 | 工作区 | 能力 |
 | --- | --- |
-| 技能 | 只读浏览本机已安装的 Matt 技能包、cursor/plugins（pstack 与 cursor-team-kit）与 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 外部技能；按泳道分组，在详情中查看摘要、描述与正文，一键填入或发送到就近 agent 输入框。 |
+| 技能 | 只读浏览本机已安装的 Matt 技能包、cursor/plugins（pstack 与 cursor-team-kit）、[oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 与 [oil-skill-creator](https://github.com/oil-oil/oil-skill-creator) 外部技能；按泳道分组，在详情中查看摘要、描述与正文，一键填入或发送到就近 agent 输入框。 |
 | 提示词 | 预置 44 条提示词模板，支持浏览、搜索、筛选、排序与编辑；支持自定义条目、详情浮层、填入/发送/复制，以及把提示词同步为 `~/.omp/agent/commands/<name>.md` 命令文件。 |
 | 术语 | 浏览预置与自定义术语，按分类、标签、别名搜索；详情展示中英文名、定义、正文、来源与相关术语。术语不写命令文件。 |
 | 任务板 | 只读浏览 GitHub Issues 或仓库内的 `.scratch` Markdown 任务板，提供票列表、地图详情、票详情、前沿与阻塞关系、评论/时间线以及本地票正文。 |
@@ -58,7 +58,7 @@ tern plugin reload tern-workbench-panel
 - 列表条目直接打开详情浮层；编辑与手动排序进入整页视图。
 - 页面滚离顶部后底部出现“回到顶部”；动作结果在 Tern 处于后台时发送系统通知，点击可回到对应 agent。
 - Markdown 相对路径按仓库根目录（知识库/任务板）或技能目录（技能正文）解析，代码块 Run 使用同一目录。
-- `oil-dev` 系列技能可选读取目标仓库 `AGENTS.md` 的 `oil-dev` 小节与 `~/.oil-dev/preferences.md`；未配置时按各技能默认档位执行。
+- `oil-dev` 系列技能可选读取目标仓库 `AGENTS.md` 的 `oil-dev` 小节与 `~/.oil-dev/preferences.md`；未配置时按各技能默认档位执行。仓库级开发约定（L0–L3 命令、高风险与禁改目录、重构建范围、文件上限）由 `oil-govern` 根据 `audit_repo.py` 快照起草并经确认后写入 `AGENTS.md`，没有独立的配置文件生成脚本；个人偏好由 `oil-explore` 的 `scripts/preferences.py` 管理（`show/get/set/unset`），当前仅 `oil-explore` 读取。`oil-skill-creator` 独立收录在 oil 泳道，不读取该配置。
 
 ### 任务板
 
@@ -105,7 +105,7 @@ tern plugin reload tern-workbench-panel
 
 - [Tern](https://tern.sh)（本仓库在 Tern `1.0.4` 上开发与验证）。
 - 使用 GitHub 任务板时，本机需安装并登录 `gh` CLI（`gh auth login`）。
-- 使用技能工作区时，本机需已安装技能包（例如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh) 与 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills)）；插件只读取本机安装结果。
+- 使用技能工作区时，本机需已安装技能包（例如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh)、[oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 与 [oil-skill-creator](https://github.com/oil-oil/oil-skill-creator)）；插件只读取本机安装结果。
 - 使用提示词命令同步与 agent 填入功能时，需要本机可用的 `omp` 环境与就近 agent 窗格。
 
 ## 更多文档
