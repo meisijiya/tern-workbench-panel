@@ -2,6 +2,7 @@
 -- 技能详情浮层。
 
 local commands = require("../tracker/commands")
+local enable = require("./enable")
 local extra = require("./extra")
 local overlay = require("../common/overlay")
 local skills = require("./skills")
@@ -10,6 +11,11 @@ local ui = tern.ui
 type Node = any
 
 local M = {}
+
+local GROUP_LABELS: { [string]: string } = {
+	cursor = "土豆姐",
+	oil = "oil",
+}
 
 local function dirOf(path: string): string?
 	local dir = string.match(path, "^(.*)[/\\][^/\\]+$")
@@ -24,11 +30,25 @@ export type State = {
 	skillSel: string?,
 	skills: { skills.Skill },
 	skillBody: string?,
+	skillStatus: { [string]: string },
+	linkBusy: boolean,
 }
+
+local function builtinReason(status: string, name: string): string?
+	if status == "conflict" then
+		return "同名路径已被占用，未覆盖。~/.omp/agent/skills/" .. name .. " 已存在真实目录、文件或指向他处的链接，面板不会覆盖或删除。"
+	elseif status == "unknown" then
+		return "状态检查失败，暂时无法确认同名路径状态。"
+	elseif status == "stale" then
+		return "当前链接指向旧版本 vendor 目录，可重新启用或停用。"
+	end
+	return nil
+end
 
 function M.view(state: State): Node
 	local name = if state.overlay and state.overlay.kind == "skill" then state.overlay.name else state.skillSel
 	local body: { Node } = {}
+	local foot: { Node } = {}
 	if name then
 		local s = nil
 		for _, cur in ipairs(state.skills) do
@@ -53,6 +73,25 @@ function M.view(state: State): Node
 			if s.description and s.description ~= "" then
 				table.insert(body, ui.text(ui.span(s.description, "muted")))
 			end
+			local status: string? = nil
+			if s.builtin then
+				status = state.skillStatus[s.name] or "unknown"
+				local groupLabel = if s.origin then s.origin else (GROUP_LABELS[s.group or ""] or s.group or "")
+				table.insert(body, ui.text({
+					ui.span("随插件内置", "muted"),
+					ui.span("  ·  分组：" .. groupLabel, "muted"),
+				}))
+				table.insert(body, ui.text(ui.span("baseCommit：" .. (s.baseCommit or "未知"), "muted")))
+				local statusTone = if status == "conflict" or status == "unknown" then "warning" else if status == "enabled" then "success" else "muted"
+				table.insert(body, ui.text({
+					ui.span("状态：", "muted"),
+					ui.span(enable.statusLabel(status), statusTone),
+				}))
+				local reason = builtinReason(status, s.name)
+				if reason then
+					table.insert(body, ui.text(ui.span(reason, "warning")))
+				end
+			end
 			table.insert(body, ui.rule(ui.span("注入命令")))
 			table.insert(body, ui.code(commands.buildSkillCommand(s), "bash"))
 			local doc = state.skillBody or skills.readDoc(s)
@@ -60,24 +99,71 @@ function M.view(state: State): Node
 				table.insert(body, ui.rule(ui.span("技能正文")))
 				table.insert(body, ui.md(doc, { cwd = dirOf(s.path) }))
 			end
+
+			local busy = state.linkBusy == true
+			local injectDisabled: any = nil
+			if s.builtin and status ~= "enabled" then
+				injectDisabled = "先启用技能"
+			end
+			table.insert(foot, ui.button("注入技能", {
+				icon = "send",
+				size = "sm",
+				variant = "primary",
+				tone = "accent",
+				disabled = injectDisabled,
+				actions = { click = "inject-skill" },
+			}))
+			table.insert(foot, ui.button("复制命令", {
+				icon = "copy",
+				size = "sm",
+				tone = "muted",
+				actions = { click = "copy-skill" },
+			}))
+			if s.builtin then
+				local busyDisabled: any = if busy then "正在处理技能启停" else nil
+				if status == "absent" then
+					table.insert(foot, ui.button("启用技能", {
+						icon = "check",
+						size = "sm",
+						variant = "primary",
+						tone = "accent",
+						busy = busy,
+						disabled = busyDisabled,
+						actions = { click = "enable-skill:" .. s.name },
+					}))
+				elseif status == "enabled" then
+					table.insert(foot, ui.button("停用技能", {
+						icon = "close",
+						size = "sm",
+						tone = "warning",
+						busy = busy,
+						disabled = busyDisabled,
+						actions = { click = "disable-skill:" .. s.name },
+					}))
+				elseif status == "stale" then
+					table.insert(foot, ui.button("重新启用", {
+						icon = "refresh",
+						size = "sm",
+						variant = "primary",
+						tone = "accent",
+						busy = busy,
+						disabled = busyDisabled,
+						actions = { click = "enable-skill:" .. s.name },
+					}))
+					table.insert(foot, ui.button("停用", {
+						icon = "close",
+						size = "sm",
+						tone = "warning",
+						busy = busy,
+						disabled = busyDisabled,
+						actions = { click = "disable-skill:" .. s.name },
+					}))
+				end
+			end
 		end
 	end
-	return overlay.page("detail", "sparkle", "技能详情", name or "", "lg", body, {
-		ui.button("注入技能", {
-			icon = "send",
-			size = "sm",
-			variant = "primary",
-			tone = "accent",
-			actions = { click = "inject-skill" },
-		}),
-		ui.button("复制命令", {
-			icon = "copy",
-			size = "sm",
-			tone = "muted",
-			actions = { click = "copy-skill" },
-		}),
-		overlay.close(),
-	}, false)
+	table.insert(foot, overlay.close())
+	return overlay.page("detail", "sparkle", "技能详情", name or "", "lg", body, foot, false)
 end
 
 return M

@@ -87,6 +87,7 @@ bash test/build.sh /c/tools/luau/luau.exe             # 核心单测 + 预设（
 bash test/smoke.sh                                    # 编译、类型检查、CSS、任务板测试、可选受控窗口
 python test/check_board_fail.py /c/tools/luau/luau.exe   # 任务板失败分支
 python test/check_host_board.py /c/tools/luau/luau.exe   # 宿主任务板缓存、快照、排序与刷新一致性
+python test/test_skills.py                               # vendor manifest、校验与同步脚本（不联网）
 python test/check_types.py /c/tools/luau/luau-analyze.exe # 核心文件类型检查与基线
 bash test/e2e-local.sh --launch --fixture /d/omp/wt/local-fixture  # 自起受控窗口跑本地 e2e
 bash test/e2e.sh --launch                             # 完整端到端，需要 gh 与技能包
@@ -96,8 +97,11 @@ bash test/e2e.sh --launch                             # 完整端到端，需要
 
 ## 代码入口
 
-- `host.luau`：块定义、状态、知识/任务板视图、事件路由。
-- `src/lib/skills/load.luau`：Matt、cursor/plugins 与 oil 系列技能发现、泳道归组。
+- `host.luau`：块定义、状态、知识/任务板视图、事件路由；内置技能探测与链接启停入口。
+- `src/lib/skills/load.luau`：Matt 技能发现 + vendor manifest 内置技能加载、泳道归组。
+- `src/lib/skills/builtin.luau`：内置技能 manifest 解析（纯逻辑）。
+- `src/lib/skills/enable.luau`：启停状态判定、路径规范化、动作计划与探测输出解析（纯逻辑）。
+- `scripts/sync_skills.py`：维护者离线校验与上游三方合并同步（`--check` / `--sync`）。
 - `src/lib/skills/view.luau`：技能页泳道卡片。
 - `src/lib/skills/packs_view.luau`：技能包页。
 - `src/lib/skills/overlay.luau`：技能详情浮层。

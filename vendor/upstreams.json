@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "skills": [
+    {
+      "name": "blast-radius",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "pstack/skills/blast-radius",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "pstack/LICENSE"
+    },
+    {
+      "name": "verify-this",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/verify-this",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "correct",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "pstack/skills/correct",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "pstack/LICENSE"
+    },
+    {
+      "name": "benchmark-checklist",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "pstack/skills/benchmark-checklist",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "pstack/LICENSE"
+    },
+    {
+      "name": "unslop",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "pstack/skills/unslop",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "pstack/LICENSE"
+    },
+    {
+      "name": "why",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "pstack/skills/why",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "pstack/LICENSE"
+    },
+    {
+      "name": "technical-writing",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "pstack/skills/technical-writing",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "pstack/LICENSE"
+    },
+    {
+      "name": "thermo-nuclear-code-quality-review",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/thermo-nuclear-code-quality-review",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "deslop",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/deslop",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "control-ui",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/control-ui",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "control-cli",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/control-cli",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "pr-review-canvas",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/pr-review-canvas",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "check-compiler-errors",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/check-compiler-errors",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "fix-ci",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/fix-ci",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "loop-on-ci",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/loop-on-ci",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "fix-merge-conflicts",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/fix-merge-conflicts",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "get-pr-comments",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/get-pr-comments",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "make-pr-easy-to-review",
+      "group": "cursor",
+      "repo": "cursor/plugins",
+      "path": "cursor-team-kit/skills/make-pr-easy-to-review",
+      "ref": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "baseCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+      "license": "MIT",
+      "licensePath": "cursor-team-kit/LICENSE"
+    },
+    {
+      "name": "oil-explore",
+      "group": "oil",
+      "repo": "oil-oil/oil-dev-skills",
+      "path": "skills/oil-explore",
+      "ref": "f27d042afea561b67231034894e18c2b568d4b25",
+      "baseCommit": "f27d042afea561b67231034894e18c2b568d4b25",
+      "license": "MIT",
+      "licensePath": "LICENSE"
+    },
+    {
+      "name": "oil-refactor",
+      "group": "oil",
+      "repo": "oil-oil/oil-dev-skills",
+      "path": "skills/oil-refactor",
+      "ref": "f27d042afea561b67231034894e18c2b568d4b25",
+      "baseCommit": "f27d042afea561b67231034894e18c2b568d4b25",
+      "license": "MIT",
+      "licensePath": "LICENSE"
+    },
+    {
+      "name": "oil-govern",
+      "group": "oil",
+      "repo": "oil-oil/oil-dev-skills",
+      "path": "skills/oil-govern",
+      "ref": "f27d042afea561b67231034894e18c2b568d4b25",
+      "baseCommit": "f27d042afea561b67231034894e18c2b568d4b25",
+      "license": "MIT",
+      "licensePath": "LICENSE"
+    },
+    {
+      "name": "oil-skill-creator",
+      "group": "oil",
+      "repo": "oil-oil/oil-skill-creator",
+      "path": ".",
+      "ref": "v1.1.2",
+      "baseCommit": "445f902716feedac666ff9623ae3240090d4d0fe",
+      "license": "MIT",
+      "licensePath": "LICENSE"
+    }
+  ]
+}

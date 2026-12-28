@@ -238,6 +238,7 @@ run_case "本地后端识别与依据来源" "$TMP/noop.sc" \
 	"has:按约定文件"
 
 run_case "统一列表与筛选条" "$TMP/noop.sc" \
+	"wait-for:被阻塞" \
 	"has:全部" \
 	"has:Open" \
 	"has:已关闭" \

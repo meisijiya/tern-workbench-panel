@@ -593,5 +593,137 @@ local function checkSkillCatalog()
 end
 checkSkillCatalog()
 
+-- builtin: manifest 解析校验
+local bManifest = {
+	schema = 1,
+	skills = {
+		{ name = "blast-radius", group = "cursor", repo = "cursor/plugins", path = "pstack/skills/blast-radius", baseCommit = "1111111111111111111111111111111111111111", license = "MIT" },
+		{ name = "oil-explore", group = "oil", repo = "oil-oil/oil-dev-skills", path = "skills/oil-explore", baseCommit = "2222222222222222222222222222222222222222", license = "MIT" },
+	},
+}
+local bParsed, bErr = builtin.parse(bManifest)
+check(bParsed ~= nil and bErr == nil, "builtin manifest parses")
+if bParsed then
+	eq(#bParsed.entries, 2, "builtin entries order")
+	eq(bParsed.entries[1].name, "blast-radius", "builtin entry first")
+	eq(bParsed.entries[2].group, "oil", "builtin entry group")
+	eq(bParsed.byName["oil-explore"].path, "skills/oil-explore", "builtin index by name")
+end
+local bMissing, bMissingErr = builtin.parse({ schema = 1, skills = { { name = "x", group = "oil", repo = "r", path = "p", license = "MIT" } } })
+check(bMissing == nil and bMissingErr ~= nil, "builtin rejects missing field")
+local bGroup, bGroupErr = builtin.parse({ schema = 1, skills = { { name = "x", group = "unknown", repo = "r", path = "p", baseCommit = "1", license = "MIT" } } })
+check(bGroup == nil and bGroupErr ~= nil, "builtin rejects unknown group")
+local bDup, bDupErr = builtin.parse({ schema = 1, skills = {
+	{ name = "x", group = "oil", repo = "r", path = "p", baseCommit = "1", license = "MIT" },
+	{ name = "x", group = "cursor", repo = "r", path = "p", baseCommit = "1", license = "MIT" },
+} })
+check(bDup == nil and bDupErr ~= nil, "builtin rejects duplicate name")
+local bSchema, bSchemaErr = builtin.parse({ schema = 2, skills = {} })
+check(bSchema == nil and bSchemaErr ~= nil, "builtin rejects wrong schema")
+
+-- packs: 内置包标记与状态聚合
+for _, id in ipairs({ "cursor-plugins", "oil-dev-skills", "oil-skill-creator" }) do
+	local pack = packs.byId(id)
+	check(pack ~= nil and pack.builtin == true, "packs builtin flag " .. id)
+	if pack then
+		eq(#pack.install, 0, "packs builtin install empty " .. id)
+	end
+end
+local cursorPackForState = packs.byId("cursor-plugins")
+check(cursorPackForState ~= nil, "packs cursor pack for state")
+if cursorPackForState then
+	local allUnknown = packs.builtinState(cursorPackForState, {
+		{ name = "a", baseCommit = "1111111111111111111111111111111111111111", status = "unknown" },
+		{ name = "b", baseCommit = "2222222222222222222222222222222222222222", status = "unknown" },
+	})
+	eq(allUnknown.status, "随插件内置 · 启用状态检查中", "builtinState all unknown")
+	check(allUnknown.builtin == true, "builtinState marks builtin")
+	check(allUnknown.skills ~= nil and #allUnknown.skills == 2, "builtinState keeps skills")
+	local withConflict = packs.builtinState(cursorPackForState, {
+		{ name = "a", baseCommit = "1", status = "enabled" },
+		{ name = "b", baseCommit = "2", status = "conflict" },
+	})
+	eq(withConflict.status, "随插件内置 · 已启用 1/2 · 1 个冲突", "builtinState conflict count")
+	local normal = packs.builtinState(cursorPackForState, {
+		{ name = "a", baseCommit = "1", status = "enabled" },
+		{ name = "b", baseCommit = "2", status = "absent" },
+		{ name = "c", baseCommit = "3", status = "stale" },
+	})
+	eq(normal.status, "随插件内置 · 已启用 1/3", "builtinState enabled count")
+	local checked = packs.withCheck(withConflict, "v9", false, "2026-01-01 00:00")
+	check(checked.builtin == true and checked.skills ~= nil and #checked.skills == 2, "withCheck keeps builtin skills")
+	local failedCheck = packs.withCheck(withConflict, nil, true, "2026-01-01 00:00")
+	check(failedCheck.builtin == true and failedCheck.skills ~= nil and #failedCheck.skills == 2, "withCheck failed keeps builtin skills")
+end
+
+-- enable: 路径规范化、状态判定、计划与探测解析
+local WIN = true
+eq(enable.normalizePath("C:\\Plug\\vendor\\skills\\x", WIN), "c:/plug/vendor/skills/x", "enable normalize windows")
+eq(enable.normalizePath("\\\\?\\C:\\Plug\\x\\", WIN), "c:/plug/x", "enable normalize strips prefix")
+eq(enable.normalizePath("/Plug/X", false), "/Plug/X", "enable normalize posix case kept")
+check(enable.isAbsolutePath("/a/b"), "enable absolute unix")
+check(enable.isAbsolutePath("C:\\a\\b"), "enable absolute windows")
+check(enable.isAbsolutePath("\\\\?\\C:\\a"), "enable absolute stripped prefix")
+check(not enable.isAbsolutePath("vendor/skills/x"), "enable relative rejected")
+check(enable.isManagedSource("x", "/old/vendor/skills/x", false), "enable managed source suffix")
+check(not enable.isManagedSource("x", "vendor/skills/x", false), "enable managed source relative rejected")
+check(not enable.isManagedSource("x", "/old/vendor/skills/y", false), "enable managed source name mismatch")
+check(not enable.isManagedSource("x", "/old/other/x", false), "enable managed source suffix missing")
+
+local src = "/new/plugin/vendor/skills/foo"
+eq(enable.classify({ name = "foo", source = src, exists = false, linkTarget = nil, registered = nil, probeOk = false }, false), "unknown", "enable classify probe failed unknown")
+eq(enable.classify({ name = "foo", source = src, exists = false, linkTarget = nil, registered = nil, probeOk = true }, false), "absent", "enable classify absent")
+eq(enable.classify({ name = "foo", source = src, exists = true, linkTarget = src, registered = nil, probeOk = true }, false), "enabled", "enable classify enabled")
+eq(enable.classify({ name = "foo", source = "C:\\New\\vendor\\skills\\foo", exists = true, linkTarget = "c:/new/vendor/skills/foo", registered = nil, probeOk = true }, true), "enabled", "enable classify windows insensitive")
+local oldSrc = "/old/plugin/vendor/skills/foo"
+eq(enable.classify({ name = "foo", source = src, exists = true, linkTarget = oldSrc, registered = oldSrc, probeOk = true }, false), "stale", "enable classify stale")
+eq(enable.classify({ name = "foo", source = src, exists = false, linkTarget = oldSrc, registered = oldSrc, probeOk = true }, false), "stale", "enable classify stale dangling old managed link")
+eq(enable.classify({ name = "foo", source = src, exists = true, linkTarget = "/other/x", registered = nil, probeOk = true }, false), "conflict", "enable classify link elsewhere")
+eq(enable.classify({ name = "foo", source = src, exists = false, linkTarget = "/missing/x", registered = nil, probeOk = true }, false), "conflict", "enable classify broken link")
+eq(enable.classify({ name = "foo", source = src, exists = true, linkTarget = nil, registered = nil, probeOk = true }, false), "conflict", "enable classify real dir")
+eq(enable.classify({ name = "foo", source = src, exists = true, linkTarget = "vendor/skills/foo", registered = "vendor/skills/foo", probeOk = true }, false), "conflict", "enable classify relative registered rejected")
+eq(enable.classify({ name = "foo", source = src, exists = true, linkTarget = "/old/vendor/skills/bar", registered = "/old/vendor/skills/bar", probeOk = true }, false), "conflict", "enable classify wrong name registered")
+
+local statusesAll = {
+	absent = "absent",
+	enabled = "enabled",
+	stale = "stale",
+	conflict = "conflict",
+	unknown = "unknown",
+}
+local namesAll = { "absent", "enabled", "stale", "conflict", "unknown" }
+local planEnable = enable.plan(namesAll, statusesAll, true)
+eq(planEnable[1].action, "create", "enable plan absent create")
+eq(planEnable[2].action, "noop", "enable plan enabled noop")
+eq(planEnable[3].action, "replace", "enable plan stale replace")
+eq(planEnable[4].action, "blocked", "enable plan conflict blocked")
+eq(planEnable[5].action, "blocked", "enable plan unknown blocked")
+local planDisable = enable.plan(namesAll, statusesAll, false)
+eq(planDisable[1].action, "noop", "disable plan absent noop")
+eq(planDisable[2].action, "remove", "disable plan enabled remove")
+eq(planDisable[3].action, "remove", "disable plan stale remove")
+eq(planDisable[4].action, "blocked", "disable plan conflict blocked")
+eq(planDisable[5].action, "blocked", "disable plan unknown blocked")
+local planMissing = enable.plan({ "missing" }, {}, true)
+eq(planMissing[1].action, "blocked", "enable plan missing status blocked")
+
+local probed = enable.parseProbeOutput("foo\tjunction\tC:\\old\\vendor\\skills\\foo\r\nbar\tsymlink\t/target with space/path\nnonlink ignored\nbaz\tbogus\tx\n")
+check(probed["foo"] ~= nil and probed["foo"].kind == "junction", "enable probe parse junction")
+eq(probed["foo"].target, "C:\\old\\vendor\\skills\\foo", "enable probe parse target")
+check(probed["bar"] ~= nil and probed["bar"].target == "/target with space/path", "enable probe parse symlink")
+check(probed["baz"] == nil and probed["nonlink ignored"] == nil, "enable probe parse ignores invalid")
+
+local kvParsed = enable.parseKV({ enabled = { a = true, b = false, c = "yes" }, links = { a = "/x", b = "", c = 3 } })
+check(kvParsed.enabled.a == true and kvParsed.enabled.b == nil and kvParsed.enabled.c == nil, "enable kv enabled filter")
+eq(kvParsed.links.a, "/x", "enable kv links kept")
+check(kvParsed.links.b == nil and kvParsed.links.c == nil, "enable kv links filter")
+local kvEmpty = enable.parseKV(nil)
+eq(kvEmpty.links.a, nil, "enable kv nil empty")
+eq(enable.statusLabel("absent"), "未启用", "enable label absent")
+eq(enable.statusLabel("enabled"), "已启用", "enable label enabled")
+eq(enable.statusLabel("stale"), "待重新启用（指向旧版本）", "enable label stale")
+eq(enable.statusLabel("conflict"), "同名路径已被占用，未覆盖", "enable label conflict")
+eq(enable.statusLabel("unknown"), "状态检查失败", "enable label unknown")
+
 print(string.format("%d passed, %d failed", passed, failed))
 assert(failed == 0)

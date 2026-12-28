@@ -39,18 +39,18 @@ tern plugin reload tern-workbench-panel
 
 - 命令面板：搜索并运行 `matt工作台`（命令 `plugin.tern-workbench-panel.panel`）。
 - 底部 dock 组件：首次安装后自动在 Tern 底部组件栏放置“matt工作台”卡片，显示技能包版本、提示词数与术语数；手动移除后，可用命令面板中的 `把工作台放进组件栏` 恢复。
-- 命令面板中的 `技能速览` 与 `快速插入提示词` 提供快速选择，并把内容填入或发送给当前 agent。
+- 命令面板中的 `技能速览` 与 `快速插入提示词` 提供快速选择，并把内容填入或发送给当前 agent；`技能速览` 只列出已启用的内置技能。
 - 面板按半窗口设计，完整操作在面板内完成。
 
 ### 五个工作区
 
 | 工作区 | 能力 |
 | --- | --- |
-| 技能 | 只读浏览本机已安装的 Matt 技能包、cursor/plugins（pstack 与 cursor-team-kit）、[oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 与 [oil-skill-creator](https://github.com/oil-oil/oil-skill-creator) 外部技能；按泳道分组，在详情中查看摘要、描述与正文，一键填入或发送到就近 agent 输入框。 |
+| 技能 | 浏览本机已安装的 Matt 技能包与随插件内置的 22 个技能（cursor/plugins 的 18 个 + oil 系列的 4 个）；内置技能始终展示、默认未启用，按泳道分组，在详情中查看状态、baseCommit、摘要、描述与正文，启用后才可注入或发送到就近 agent 输入框。 |
 | 提示词 | 预置 44 条提示词模板，支持浏览、搜索、筛选、排序与编辑；支持自定义条目、详情浮层、填入/发送/复制，以及把提示词同步为 `~/.omp/agent/commands/<name>.md` 命令文件。 |
 | 术语 | 浏览预置与自定义术语，按分类、标签、别名搜索；详情展示中英文名、定义、正文、来源与相关术语。术语不写命令文件。 |
 | 任务板 | 只读浏览 GitHub Issues 或仓库内的 `.scratch` Markdown 任务板，提供票列表、地图详情、票详情、前沿与阻塞关系、评论/时间线以及本地票正文。 |
-| 技能包 | 查看已发现的技能包来源、安装状态与版本信息，提供安装命令参考，不代替用户执行安装或升级。 |
+| 技能包 | 查看 7 套技能包来源：Matt 与 4 个单技能包探测本机安装，其余 3 套随插件内置；内置包按组或单技能启用/停用，不代替用户执行安装或升级。 |
 
 通用交互：
 
@@ -58,7 +58,26 @@ tern plugin reload tern-workbench-panel
 - 列表条目直接打开详情浮层；编辑与手动排序进入整页视图。
 - 页面滚离顶部后底部出现“回到顶部”；动作结果在 Tern 处于后台时发送系统通知，点击可回到对应 agent。
 - Markdown 相对路径按仓库根目录（知识库/任务板）或技能目录（技能正文）解析，代码块 Run 使用同一目录。
-- `oil-dev` 系列技能可选读取目标仓库 `AGENTS.md` 的 `oil-dev` 小节与 `~/.oil-dev/preferences.md`；未配置时按各技能默认档位执行。仓库级开发约定（L0–L3 命令、高风险与禁改目录、重构建范围、文件上限）由 `oil-govern` 根据 `audit_repo.py` 快照起草并经确认后写入 `AGENTS.md`，没有独立的配置文件生成脚本；个人偏好由 `oil-explore` 的 `scripts/preferences.py` 管理（`show/get/set/unset`），当前仅 `oil-explore` 读取。`oil-skill-creator` 独立收录在 oil 泳道，不读取该配置。
+- 配置边界：目标仓库 `AGENTS.md` 中标题含 `oil-dev` 的小节只服务 oil 系列自带脚本（`oil-explore` 的 `repo_map.py`、`oil-refactor` 的 `refactor_check.py`、`oil-govern` 的 `audit_repo.py`）；Matt 技能仍使用 `docs/agents/`、`GLOSSARY.md` 与 `docs/adr/`。`~/.oil-dev/preferences.md` 只由 `oil-explore` 读取（`scripts/preferences.py` 的 `show/get/set/unset`），其他 oil 技能不读；两套配置并存、不互抄；`oil-skill-creator` 不读这两套配置。未配置时按各技能默认档位执行。仓库级开发约定由 `oil-govern` 根据 `audit_repo.py` 快照起草并经确认后写入 `AGENTS.md`，没有独立的配置文件生成脚本。
+
+### 内置技能与技能包
+
+- 22 个适配技能随插件放在 `vendor/skills/<name>/`：`cursor/plugins` 的 18 个（pstack 6 个 + cursor-team-kit 12 个）与 oil 系列 4 个（`oil-explore`、`oil-refactor`、`oil-govern`、`oil-skill-creator`）。每个技能目录带一份 MIT `LICENSE`。
+- 运行时以插件目录的 `vendor/skills/` 为唯一权威：不读取本机旧副本，也不回退本机副本。技能面板始终展示这 22 个内置技能，默认不启用；在面板中启用后，才在 `~/.omp/agent/skills/<name>` 创建指向 `vendor/skills/<name>` 的技能链接（Windows junction / POSIX symlink），停用时只删除经验证属于面板的托管链接。
+- 面板不会自动启用、自动重连、自动更新或清理用户同名副本；`~/.omp/agent/skills/<name>` 已被真实目录、文件、断链或指向他处的链接占用时显示同名冲突，启用与停用都不会覆盖或删除该目标。
+- 4 个单技能包（`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）继续只探测本机安装，不进入 vendor。
+
+收录与重叠结论（全部保留，不新增收录）：
+
+| 技能 | 结论与理由 |
+| --- | --- |
+| `thermo-nuclear-code-quality-review` | 保留。手动触发的严格结构维护性审计，可与 `code-review`（规范+规格双轴）和 `oil-refactor`（实际做等价重构）串联，不替代二者。 |
+| `pr-review-canvas` | 保留。产出可交互 HTML PR 走查页，不是 `code-review` 的结论也不是 `get-pr-comments` 的意见清单。 |
+| `make-pr-easy-to-review` | 保留。整理历史、PR 描述与审阅入口，发生在评审前，不是 `pr` 的创建动作或 `code-review`。 |
+| `deslop` / `unslop` | 均保留：前者清代码 diff 的 AI 痕迹，后者清文章 AI 腔。 |
+| `fix-ci` / `loop-on-ci` | 均保留：前者定位并修复失败检查，后者持续盯 PR 检查到通过。 |
+
+跨技能引用已映射到已收录或已安装技能：`oil-research` → `research`，`oil-plan` → `grilling` + `to-spec`（收尾合入衔接 `pr`），`oil-bug-fix` → `diagnosing-bugs`，`oil-code-review` → `code-review`，`arena` 去掉技能名改写成多模型合并回答，`blast-radius` 只保留 `why`。
 
 ### 任务板
 
@@ -93,7 +112,8 @@ tern plugin reload tern-workbench-panel
 
 | 项目 | 边界 |
 | --- | --- |
-| 技能 | 只读本机技能包，不安装、不删除、不升级。 |
+| 技能 | 内置技能副本只读；仅在用户显式启用/停用时创建或删除 `~/.omp/agent/skills/<name>` 下的托管技能链接，且操作前再次验证类型与目标；不触碰项目 `.agents/skills`、`~/.agents/skills`、`~/.claude/skills`，不覆盖或清理同名冲突，不安装、不升级技能包。 |
+| 内置技能状态 | 启停状态与托管链接源记录在 Tern 插件 kv 的 `wb_skills`；窗口半边只读 `enabled`。 |
 | 任务板 | GitHub 与本地 `.scratch` 都只读；本地票只打开文档视图。 |
 | 提示词 | 同步到 `~/.omp/agent/commands/<name>.md`，且只删除插件命令清单中记录过的派生文件，不触碰用户手写的其他命令文件。 |
 | 术语 | 永不写命令文件，永不绑定 `omp` 命令。 |
@@ -105,13 +125,30 @@ tern plugin reload tern-workbench-panel
 
 - [Tern](https://tern.sh)（本仓库在 Tern `1.0.4` 上开发与验证）。
 - 使用 GitHub 任务板时，本机需安装并登录 `gh` CLI（`gh auth login`）。
-- 使用技能工作区时，本机需已安装技能包（例如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh)、[oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 与 [oil-skill-creator](https://github.com/oil-oil/oil-skill-creator)）；插件只读取本机安装结果。
+- 22 个内置技能随插件分发，无需手工复制；在插件面板中启用后才对 agent 可见。
+- 使用 Matt 技能或 4 个单技能包时，本机需已安装对应技能包（如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh)、`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）；插件只探测本机安装结果，不代装。
+- Windows 上启用/停用内置技能需要系统自带的 `powershell.exe`；无法调用时面板保持原状态并报错。
 - 使用提示词命令同步与 agent 填入功能时，需要本机可用的 `omp` 环境与就近 agent 窗格。
+
+## 维护者：同步内置技能
+
+内置技能由 `vendor/upstreams.json` 固定上游版本，`vendor/skills/<name>/` 保存适配副本与许可证；插件运行时不同步、不联网、不自动更新。维护者更新流程：
+
+```bash
+python scripts/sync_skills.py --check   # 离线校验 manifest、22 个技能、许可证、frontmatter 与冲突标记
+python scripts/sync_skills.py --sync    # 按 manifest 的 ref 解析目标 commit 并三方合并进 vendor
+```
+
+1. 修改 `vendor/upstreams.json` 中目标技能的 `ref`（40 位 commit SHA 或 tag）。
+2. 运行 `--sync`：无冲突时把 `baseCommit` 更新为目标 commit 并输出 `旧 base → 新 base`；无变更输出 `unchanged`。
+3. 发生冲突时保留旧 `baseCommit` 并写入 `pendingCommit`，退出码为 2，同时列出冲突文件。手工消除冲突标记（二进制冲突需手工选定最终文件）后再次运行 `--sync`，干净时把 `pendingCommit` 提升为 `baseCommit`；仍有标记则继续失败。`--check` 遇到 `pendingCommit` 会失败，防止带未解决状态提交。
+
+同步脚本只读上游并写本仓库 `vendor/` 与 `vendor/upstreams.json`，不写用户技能目录。
 
 ## 更多文档
 
 - [GLOSSARY.md](GLOSSARY.md)：领域术语与对象定义。
-- [docs/adr/](docs/adr/)：架构决策记录。
+- [docs/adr/](docs/adr/)：架构决策记录；内置技能与按需启用见 [0004-plugin-bundled-skills.md](docs/adr/0004-plugin-bundled-skills.md)。
 - [docs/agents/tern-dev.md](docs/agents/tern-dev.md)：受控窗口、`ctl` 探测、日志与检查命令。
 - [docs/agents/board-data.md](docs/agents/board-data.md)：任务板缓存、快照合并与查询方向不变量。
 

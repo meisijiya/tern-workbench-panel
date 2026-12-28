@@ -18,11 +18,13 @@ export type Pack = {
 	skillName: string?,
 	-- 一个包收录多个技能时用；与 skillName 二选一。
 	skillNames: { string }?,
-	-- 安装指引，逐行可复制。
+	-- 安装指引，逐行可复制。内置包为空。
 	install: { string },
+	-- 随插件内置：不探测本机目录、不检查上游版本，启停走 vendor 链接。
+	builtin: boolean?,
 }
 
-M.PACKS = {
+local PACKS: { Pack } = {
 	{
 		id = "mattpocock",
 		title = "mattpocock 技能组",
@@ -38,6 +40,7 @@ M.PACKS = {
 		title = "土豆姐技能合集",
 		purpose = "从 cursor/plugins 的 pstack 与 cursor-team-kit 吸收的 18 个独立技能；技能视图单独成泳道并打「土豆姐」标签",
 		repo = "cursor/plugins",
+		builtin = true,
 		skillNames = {
 			"blast-radius",
 			"verify-this",
@@ -58,33 +61,25 @@ M.PACKS = {
 			"get-pr-comments",
 			"make-pr-easy-to-review",
 		},
-		install = {
-			"git clone https://github.com/cursor/plugins cursor-plugins",
-			"cp -r cursor-plugins/pstack/skills/{blast-radius,correct,benchmark-checklist,unslop,why,technical-writing} ~/.omp/agent/skills/",
-			"cp -r cursor-plugins/cursor-team-kit/skills/{verify-this,thermo-nuclear-code-quality-review,deslop,control-ui,control-cli,pr-review-canvas,check-compiler-errors,fix-ci,loop-on-ci,fix-merge-conflicts,get-pr-comments,make-pr-easy-to-review} ~/.omp/agent/skills/",
-		},
+		install = {},
 	},
 	{
 		id = "oil-dev-skills",
 		title = "oil-dev 工程治理技能组",
 		purpose = "工程化开发与目录治理：仓内探索、零行为变化重构与全仓体检（只收录 3 项；开发约定由 oil-govern 生成到 AGENTS.md 的 oil-dev 小节，个人偏好由 oil-explore 的 preferences.py 读写，缺失时按默认执行）",
 		repo = "oil-oil/oil-dev-skills",
+		builtin = true,
 		skillNames = { "oil-explore", "oil-refactor", "oil-govern" },
-		install = {
-			"npx skills add oil-oil/oil-dev-skills --skill oil-explore",
-			"npx skills add oil-oil/oil-dev-skills --skill oil-refactor",
-			"npx skills add oil-oil/oil-dev-skills --skill oil-govern",
-		},
+		install = {},
 	},
 	{
 		id = "oil-skill-creator",
 		title = "oil-skill-creator",
 		purpose = "把 Skill 当产品来创建、评审、整改与发布：补足静态检查、评估基线与商业化规划；文档写法由 matt 的 writing-for-agents 负责",
 		repo = "oil-oil/oil-skill-creator",
+		builtin = true,
 		skillName = "oil-skill-creator",
-		install = {
-			"npx skills add oil-oil/oil-skill-creator",
-		},
+		install = {},
 	},
 	{
 		id = "answer-me-with-html",
@@ -129,6 +124,14 @@ M.PACKS = {
 		},
 	},
 }
+export type BuiltinSkillState = {
+	name: string,
+	baseCommit: string,
+	-- enable.luau 的状态键：absent / enabled / stale / conflict / unknown
+	status: string,
+}
+M.PACKS = PACKS
+
 export type PackState = {
 	id: string,
 	title: string,
@@ -146,6 +149,10 @@ export type PackState = {
 	checkedAt: string?,
 	-- 上次检查是否失败；失败时保留上一次的 latest
 	failed: boolean,
+	-- 随插件内置的包带 true
+	builtin: boolean?,
+	-- 内置包每个技能的名字、baseCommit 与启停状态
+	skills: { BuiltinSkillState }?,
 }
 
 --- 仓库链接：统一 HTTPS 形态，点开就是仓库主页。
@@ -169,6 +176,53 @@ function M.stateOf(pack: Pack, installed: boolean, version: string?): PackState
 		latest = nil,
 		checkedAt = nil,
 		failed = false,
+		builtin = pack.builtin,
+		skills = nil,
+	}
+end
+
+--- 由内置包的技能启停状态聚合一条展示用状态。
+--- 全部 unknown 表示检查尚未完成；有冲突时单列冲突数。
+function M.builtinState(pack: Pack, skillStates: { BuiltinSkillState }?): PackState
+	local list: { BuiltinSkillState } = {}
+	local enabled, conflicts = 0, 0
+	local allUnknown = true
+	for _, s in ipairs(skillStates or {}) do
+		table.insert(list, { name = s.name, baseCommit = s.baseCommit, status = s.status })
+		if s.status == "enabled" then
+			enabled += 1
+		end
+		if s.status == "conflict" then
+			conflicts += 1
+		end
+		if s.status ~= "unknown" then
+			allUnknown = false
+		end
+	end
+	local total = #list
+	local status: string
+	if allUnknown then
+		status = "随插件内置 · 启用状态检查中"
+	elseif conflicts > 0 then
+		status = string.format("随插件内置 · 已启用 %d/%d · %d 个冲突", enabled, total, conflicts)
+	else
+		status = string.format("随插件内置 · 已启用 %d/%d", enabled, total)
+	end
+	return {
+		id = pack.id,
+		title = pack.title,
+		purpose = pack.purpose,
+		repo = pack.repo,
+		url = M.repoUrl(pack.repo),
+		install = pack.install,
+		installed = true,
+		version = nil,
+		status = status,
+		latest = nil,
+		checkedAt = nil,
+		failed = false,
+		builtin = true,
+		skills = list,
 	}
 end
 
@@ -235,6 +289,8 @@ function M.withCheck(ps: PackState, remote: string?, failed: boolean, checkedAt:
 		latest = ps.latest,
 		checkedAt = ps.checkedAt,
 		failed = failed,
+		builtin = ps.builtin,
+		skills = ps.skills,
 	}
 	if not ps.installed then
 		-- 没装就没得比：只记下上游版本，状态保持「未装」。

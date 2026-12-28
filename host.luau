@@ -25,6 +25,8 @@ local workspace = require("./src/lib/common/workspace")
 local overlayPage = overlay.page
 local closeButton = overlay.close
 local localtracker = require("./src/lib/tracker/localtracker")
+local enable = require("./src/lib/skills/enable")
+local builtin = require("./src/lib/skills/builtin")
 local packs = require("./src/lib/skills/packs")
 local paths = require("./src/lib/skills/paths")
 local quota = require("./src/lib/tracker/quota")
@@ -237,6 +239,11 @@ type State = {
 	scanErrors: { { path: string, message: string } },
 	skillVersion: string?,
 	hasSkills: boolean,
+	-- 内置技能 manifest 索引（name -> Entry）与启停状态
+	builtin: { [string]: builtin.Entry },
+	builtinOrder: { string },
+	skillStatus: { [string]: string },
+	linkBusy: boolean,
 	-- 外部技能包：本地状态（装了没、什么版本）
 	packs: { packs.PackState },
 	-- 上次向上游检查版本的时刻；节流用，打开视图不发请求
@@ -396,6 +403,10 @@ local function blank(): State
 		scanErrors = {},
 		skillVersion = nil,
 		hasSkills = false,
+		builtin = {},
+		builtinOrder = {},
+		skillStatus = {},
+		linkBusy = false,
 		packs = {},
 		packsCheckedAt = nil,
 		autoFocused = false,
@@ -428,7 +439,55 @@ local function cachedPackRoot(id: string, home: string?): string?
 	return nil
 end
 
+local function slash(path: string): string
+	local s = (path or ""):gsub("\\", "/")
+	if s ~= "/" then
+		s = s:gsub("/+$", "")
+	end
+	return s
+end
+
+local function skillSource(name: string): string
+	return slash(tostring(tern.plugin.dir)) .. "/vendor/skills/" .. name
+end
+
+local function skillsTargetRoot(): string?
+	local home = paths.home()
+	if not home or home == "" then
+		return nil
+	end
+	return slash(home) .. "/.omp/agent/skills"
+end
+
+--- 内置技能名按 manifest 顺序，以 load.luau 的 state.builtin 为唯一来源。
+local function builtinNames(state: State): { string }
+	local out: { string } = {}
+	for _, name in ipairs(state.builtinOrder) do
+		if state.builtin[name] ~= nil then
+			table.insert(out, name)
+		end
+	end
+	return out
+end
+
+local function sourceExists(name: string): boolean
+	local ok, exists = pcall(tern.fs.exists, skillSource(name))
+	return ok and exists == true
+end
+
+--- 内置包收录的技能名（按 manifest 顺序：18 个 cursor + 4 个 oil）。
+local function packSkillNames(pack: packs.Pack): { string }
+	if pack.skillNames then
+		return pack.skillNames
+	end
+	if pack.skillName then
+		return { pack.skillName }
+	end
+	return {}
+end
+
 --- 探外部技能包：登记里查得到就按 installPath 探；外部技能按发现链找本机副本。
+--- 内置包直接读 manifest 条目与当前链接状态，不探测本机目录。
 --- 只读，不联网：待更新检查由显式的刷新触发。
 local function loadPacks(state: State, cx: BlockCx)
 	-- 项目级通道用面板当前仓库根：state.root 是 git 顶层，cx.cwd 是面板所在目录。
@@ -448,6 +507,24 @@ local function loadPacks(state: State, cx: BlockCx)
 		old[p.id] = p
 	end
 	for _, pack in ipairs(packs.PACKS) do
+		if pack.builtin then
+			local packSet: { [string]: boolean } = {}
+			for _, name in ipairs(packSkillNames(pack)) do
+				packSet[name] = true
+			end
+			local skillStates: { packs.BuiltinSkillState } = {}
+			for _, name in ipairs(builtinNames(state)) do
+				if packSet[name] then
+					local entry = state.builtin[name]
+					table.insert(skillStates, {
+						name = name,
+						baseCommit = entry.baseCommit,
+						status = state.skillStatus[name] or "unknown",
+					})
+				end
+			end
+			table.insert(out, packs.builtinState(pack, skillStates))
+		else
 		local installed = false
 		local version: string? = nil
 		if pack.skillNames then
@@ -514,8 +591,597 @@ local function loadPacks(state: State, cx: BlockCx)
 			next_ = packs.withCheck(next_, prev.latest, prev.failed, prev.checkedAt)
 		end
 		table.insert(out, next_)
+		end
 	end
 	state.packs = out
+end
+
+--- 内置技能链接：目标根固定 ~/.omp/agent/skills，源固定 tern.plugin.dir/vendor/skills/<name>。
+local IS_WINDOWS = false
+do
+	local okOs, osName = pcall(function()
+		return tern.runtime.os
+	end)
+	if okOs and osName == "windows" then
+		IS_WINDOWS = true
+	end
+end
+
+local function readSkillsKV(): enable.KV
+	local ok, raw = pcall(tern.kv.get, enable.KV_KEY)
+	if not ok then
+		return enable.parseKV(nil)
+	end
+	return enable.parseKV(raw)
+end
+
+local function writeSkillsKV(kv: enable.KV)
+	pcall(tern.kv.set, enable.KV_KEY, { enabled = kv.enabled, links = kv.links })
+end
+
+--- 启动子进程；启动失败或回调异常都归一成 cb(nil, reason)。
+local function startProcess(argv: { string }, opts: any, cb: (any, string?) -> ())
+	local launched, awaitable = pcall(function()
+		return tern.process.run(argv, opts)
+	end)
+	if not launched then
+		cb(nil, tostring(awaitable))
+		return
+	end
+	local okNext, errNext = pcall(function()
+		(awaitable :: any):next(function(result: any, err: any, _cx: any)
+			if result == nil then
+				cb(nil, if err ~= nil then tostring(err) else "进程未返回结果")
+			else
+				cb(result, nil)
+			end
+		end)
+	end)
+	if not okNext then
+		cb(nil, tostring(errNext))
+	end
+end
+
+local function processReason(result: any, err: string?): string
+	if err and err ~= "" then
+		return err
+	end
+	if type(result) == "table" then
+		local stderr = util.trim(tostring(result.stderr or ""))
+		if stderr ~= "" then
+			return string.sub(stderr, 1, 240)
+		end
+		if result.timed_out then
+			return "超时"
+		end
+		return "退出码 " .. tostring(result.status)
+	end
+	return "进程启动失败"
+end
+
+local function probeCommand(root: string, names: { string }): ({ string }, any)
+	if IS_WINDOWS then
+		local ps = [[
+$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
+$root=$env:TWP_ROOT
+if(-not (Test-Path -LiteralPath $root)){exit 0}
+$names=$env:TWP_NAMES -split [char]10
+foreach($n in $names){
+  if([string]::IsNullOrWhiteSpace($n)){continue}
+  $p=Join-Path $root $n
+  $item=Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+  if($null -eq $item){continue}
+  $lt=$item.LinkType
+  if($lt -eq 'Junction' -or $lt -eq 'SymbolicLink'){
+    $kind=if($lt -eq 'Junction'){'junction'}else{'symlink'}
+    $t=$item.Target
+    if($t -is [array]){$t=$t[0]}
+    Write-Output ($n + [char]9 + $kind + [char]9 + [string]$t)
+  }
+}
+]]
+		local opts = {
+			env = {
+				TWP_ROOT = root,
+				TWP_NAMES = table.concat(names, "\n"),
+			},
+		}
+		return { "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps }, opts
+	end
+	local script = [[
+root=$1; shift
+[ -d "$root" ] || exit 0
+for name in "$@"; do
+  p="$root/$name"
+  if [ -L "$p" ]; then
+    t=$(readlink "$p" 2>/dev/null) || exit 1
+    printf '%s\tsymlink\t%s\n' "$name" "$t"
+  fi
+done
+]]
+	local argv: { string } = { "sh", "-c", script, "sh", root }
+	for _, name in ipairs(names) do
+		table.insert(argv, name)
+	end
+	return argv, {}
+end
+
+--- 批量探测链接；返回链接表（仅含 junction/symlink 行）。
+local function probeLinks(root: string, names: { string }, cb: (boolean, { [string]: enable.ProbeEntry }?, string?) -> ())
+	local argv, opts = probeCommand(root, names)
+	startProcess(argv, opts, function(result, launchErr)
+		if launchErr then
+			if IS_WINDOWS then
+				cb(false, nil, "无法调用 PowerShell")
+			else
+				cb(false, nil, launchErr)
+			end
+			return
+		end
+		if result == nil or result.status ~= 0 then
+			cb(false, nil, processReason(result, nil))
+			return
+		end
+		cb(true, enable.parseProbeOutput(tostring(result.stdout or "")), nil)
+	end)
+end
+
+--- 由探测结果与 KV 计算每个内置技能的状态；路径存在性检查失败返回 nil。
+local function computeStatuses(
+	root: string,
+	names: { string },
+	links: { [string]: enable.ProbeEntry },
+	kv: enable.KV
+): ({ [string]: string }?, string?)
+	local statuses: { [string]: string } = {}
+	for _, name in ipairs(names) do
+		local targetPath = root .. "/" .. name
+		local okExists, exists = pcall(tern.fs.exists, targetPath)
+		if not okExists then
+			return nil, "无法检查路径：" .. tostring(exists)
+		end
+		if not sourceExists(name) then
+			-- vendor 源缺失：不判 enabled，按状态未知阻止启停。
+			statuses[name] = "unknown"
+		else
+			local link = links[name]
+			statuses[name] = enable.classify({
+				name = name,
+				source = skillSource(name),
+				exists = exists == true,
+				linkTarget = if link then link.target else nil,
+				linkKind = if link then link.kind else nil,
+				registered = kv.links[name],
+				probeOk = true,
+			}, IS_WINDOWS)
+		end
+	end
+	return statuses, nil
+end
+
+--- 校准 KV：enabled 只在探测确认当前链接时写 true；links 记录当前与 stale 的托管源。
+local function reconcileKV(
+	kv: enable.KV,
+	statuses: { [string]: string },
+	links: { [string]: enable.ProbeEntry },
+	names: { string }
+): enable.KV
+	local out: enable.KV = { enabled = {}, links = {} }
+	local builtinSet: { [string]: boolean } = {}
+	for _, name in ipairs(names) do
+		builtinSet[name] = true
+	end
+	for key, value in pairs(kv.enabled) do
+		if not builtinSet[key] then
+			out.enabled[key] = value
+		end
+	end
+	for key, value in pairs(kv.links) do
+		if not builtinSet[key] then
+			out.links[key] = value
+		end
+	end
+	for _, name in ipairs(names) do
+		local status = statuses[name]
+		if status == "enabled" then
+			out.enabled[name] = true
+			out.links[name] = skillSource(name)
+		elseif status == "stale" then
+			local link = links[name]
+			if link and type(link.target) == "string" and link.target ~= "" then
+				out.links[name] = link.target
+			end
+		end
+	end
+	return out
+end
+
+--- 初始与每次刷新后异步探测；探测失败全部 unknown，绝不回退本机副本。
+local function refreshSkillProbe(state: State, cx: BlockCx, onDone: ((boolean) -> ())?)
+	local names = builtinNames(state)
+	local root = skillsTargetRoot()
+	if not root or #names == 0 then
+		for _, name in ipairs(names) do
+			state.skillStatus[name] = "unknown"
+		end
+		if not root then
+			tern.log.warn("skills", "skill probe skipped: home not found")
+		else
+			tern.log.warn("skills", "skill probe skipped: builtin manifest unavailable")
+		end
+		if onDone then
+			onDone(false)
+		end
+		loadPacks(state, cx)
+		cx:render()
+		return
+	end
+	probeLinks(root, names, function(ok, links, err)
+		if not ok or not links then
+			for _, name in ipairs(names) do
+				state.skillStatus[name] = "unknown"
+			end
+			tern.log.warn("skills", "skill probe failed: " .. tostring(err))
+			if onDone then
+				onDone(false)
+			end
+			loadPacks(state, cx)
+			cx:render()
+			return
+		end
+		local kv = readSkillsKV()
+		local statuses, cerr = computeStatuses(root, names, links, kv)
+		if not statuses then
+			for _, name in ipairs(names) do
+				state.skillStatus[name] = "unknown"
+			end
+			tern.log.warn("skills", "skill probe failed: " .. tostring(cerr))
+			if onDone then
+				onDone(false)
+			end
+			loadPacks(state, cx)
+			cx:render()
+			return
+		end
+		state.skillStatus = statuses
+		writeSkillsKV(reconcileKV(kv, statuses, links, names))
+		if onDone then
+			onDone(true)
+		end
+		loadPacks(state, cx)
+		cx:render()
+	end)
+end
+
+local function ensureTargetRoot(root: string): (boolean, string?)
+	local okExists, exists = pcall(tern.fs.exists, root)
+	if okExists and exists == true then
+		return true, nil
+	end
+	local ok, err = pcall(tern.fs.mkdir, root)
+	if not ok then
+		return false, "无法创建技能目录：" .. tostring(err)
+	end
+	return true, nil
+end
+
+--- 创建目录链接：Windows 用 PowerShell Junction（免管理员、路径经环境变量），POSIX 用 ln -s。
+local function createLink(dest: string, source: string, cb: (boolean, string?) -> ())
+	local argv: { string }
+	local opts: any = {}
+	if IS_WINDOWS then
+		argv = {
+			"powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+			"$ErrorActionPreference='Stop'; try { New-Item -ItemType Junction -Path $env:TWP_DEST -Target $env:TWP_SRC | Out-Null } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }",
+		}
+		opts = { env = { TWP_DEST = dest, TWP_SRC = source } }
+	else
+		argv = { "ln", "-s", source, dest }
+	end
+	startProcess(argv, opts, function(result, launchErr)
+		if launchErr then
+			if IS_WINDOWS then
+				cb(false, "无法调用 PowerShell")
+			else
+				cb(false, launchErr)
+			end
+			return
+		end
+		if result == nil or result.status ~= 0 then
+			cb(false, processReason(result, nil))
+			return
+		end
+		cb(true, nil)
+	end)
+end
+
+--- 只删除验证过类型与目标的托管链接；禁止递归删除或删除真实目录/文件/他处链接。
+local function deleteLink(dest: string, expected: string, cb: (boolean, string?) -> ())
+	local argv: { string }
+	local opts: any = {}
+	if IS_WINDOWS then
+		local ps = [[
+$ErrorActionPreference='Stop'
+try {
+  $p=$env:TWP_DEST
+  $want=$env:TWP_SRC
+  $item=Get-Item -LiteralPath $p -Force -ErrorAction Stop
+  $lt=$item.LinkType
+  if($lt -ne 'Junction' -and $lt -ne 'SymbolicLink'){ throw '目标不是链接，拒绝删除' }
+  $t=$item.Target
+  if($t -is [array]){ $t=$t[0] }
+  $raw=[string]$t
+  if($raw.StartsWith('\\?\UNC\')){ $raw='\\' + $raw.Substring(8) }
+  elseif($raw.StartsWith('\\?\')){ $raw=$raw.Substring(4) }
+  $norm=($raw -replace '\\','/').TrimEnd('/').ToLowerInvariant()
+  $rawWant=[string]$want
+  if($rawWant.StartsWith('\\?\UNC\')){ $rawWant='\\' + $rawWant.Substring(8) }
+  elseif($rawWant.StartsWith('\\?\')){ $rawWant=$rawWant.Substring(4) }
+  $normWant=($rawWant -replace '\\','/').TrimEnd('/').ToLowerInvariant()
+  if($norm -ne $normWant){ throw ('链接目标不匹配：' + $norm) }
+  if($item.PSIsContainer){ [System.IO.Directory]::Delete($p, $false) } else { [System.IO.File]::Delete($p) }
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}
+]]
+		argv = { "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps }
+		opts = { env = { TWP_DEST = dest, TWP_SRC = expected } }
+	else
+		local script = [[
+p=$1
+want=$2
+norm() {
+  printf '%s' "$1" | sed -e 's#\\#/#g' -e 's#^\(.*[^/]\)/*$#\1#'
+}
+if [ ! -L "$p" ]; then
+  echo "目标不是符号链接，拒绝删除" >&2
+  exit 3
+fi
+got=$(readlink "$p") || { echo "无法读取链接目标" >&2; exit 4; }
+if [ "$(norm "$got")" != "$(norm "$want")" ]; then
+  echo "链接目标不匹配" >&2
+  exit 5
+fi
+unlink "$p"
+]]
+		argv = { "sh", "-c", script, "sh", dest, expected }
+	end
+	startProcess(argv, opts, function(result, launchErr)
+		if launchErr then
+			if IS_WINDOWS then
+				cb(false, "无法调用 PowerShell")
+			else
+				cb(false, launchErr)
+			end
+			return
+		end
+		if result == nil or result.status ~= 0 then
+			cb(false, processReason(result, nil))
+			return
+		end
+		cb(true, nil)
+	end)
+end
+
+--- 按 enable.plan 执行启停：冲突/unknown 永不触碰；组级与全部继续处理剩余项。
+local function applySkillPlan(state: State, cx: BlockCx, names: { string }, wantEnable: boolean)
+	if state.linkBusy then
+		state.message = "技能启停：正在处理中，请稍后再试"
+		cx:render()
+		return
+	end
+	if #names == 0 then
+		state.message = "技能启停：没有可操作的内置技能"
+		cx:render()
+		return
+	end
+	local root = skillsTargetRoot()
+	if not root then
+		state.message = "技能启停：找不到用户主目录，未操作"
+		cx:render()
+		return
+	end
+	local statuses = state.skillStatus
+	local items = enable.plan(names, statuses, wantEnable)
+	local single = #names == 1
+	local verb = if wantEnable then "启用" else "停用"
+	local counts = { ok = 0, skipped = 0, failed = 0 }
+	local hasRunnable = false
+	for _, item in ipairs(items) do
+		if item.action == "create" or item.action == "replace" or item.action == "remove" then
+			hasRunnable = true
+		end
+	end
+	if not hasRunnable then
+		for _, item in ipairs(items) do
+			if item.action == "blocked" then
+				counts.skipped += 1
+			else
+				counts.ok += 1
+			end
+		end
+		if single then
+			local item = items[1]
+			if item.action == "blocked" then
+				local st = statuses[item.name] or "unknown"
+				state.message = "无法" .. verb .. " " .. item.name .. "：" .. enable.statusLabel(st)
+			else
+				state.message = (if wantEnable then "已启用技能：" else "已停用技能：") .. item.name
+			end
+		else
+			local doneVerb = if wantEnable then "已启用" else "已停用"
+			state.message = string.format("技能启停：%s %d、跳过/冲突 %d、失败 %d", doneVerb, counts.ok, counts.skipped, counts.failed)
+		end
+		cx:render()
+		return
+	end
+	state.linkBusy = true
+	state.message = "技能启停：正在" .. verb .. "…"
+	cx:render()
+
+	local lastFailure: string? = nil
+	local index = 0
+
+	local finish: () -> ()
+	local nextItem: () -> ()
+
+	finish = function()
+		state.linkBusy = false
+		if not single then
+			local doneVerb = if wantEnable then "已启用" else "已停用"
+			local summary = string.format("技能启停：%s %d、跳过/冲突 %d、失败 %d", doneVerb, counts.ok, counts.skipped, counts.failed)
+			if counts.failed > 0 and lastFailure and lastFailure ~= "" then
+				summary ..= "；" .. lastFailure
+			end
+			state.message = summary
+		end
+		loadPacks(state, cx)
+		cx:render()
+	end
+
+	local function failItem(name: string, reason: string)
+		counts.failed += 1
+		local text = verb .. "失败：" .. name .. "（" .. reason .. "）"
+		lastFailure = text
+		if single then
+			state.message = text
+		end
+	end
+
+	local function succeedItem(name: string)
+		counts.ok += 1
+		if single then
+			state.message = (if wantEnable then "已启用技能：" else "已停用技能：") .. name
+		end
+	end
+
+	nextItem = function()
+		index += 1
+		while index <= #items do
+			local item = items[index]
+			local name = item.name
+			if item.action == "blocked" then
+				counts.skipped += 1
+				if single then
+					local st = statuses[name] or "unknown"
+					state.message = "无法" .. verb .. " " .. name .. "：" .. enable.statusLabel(st)
+				end
+				index += 1
+			elseif item.action == "noop" then
+				counts.ok += 1
+				if single then
+					state.message = (if wantEnable then "已启用技能：" else "已停用技能：") .. name
+				end
+				index += 1
+			else
+				local action = item.action
+				local oldStatus = statuses[name] or "unknown"
+				local dest = root .. "/" .. name
+				local allNames = builtinNames(state)
+
+				local function recheck()
+					probeLinks(root, allNames, function(probeOk, links, perr)
+						if not probeOk or not links then
+							failItem(name, perr or "探测失败")
+							if single then
+								finish()
+							else
+								nextItem()
+							end
+							return
+						end
+						local kvNow = readSkillsKV()
+						local newStatuses, cerr = computeStatuses(root, allNames, links, kvNow)
+						if not newStatuses then
+							failItem(name, cerr or "状态计算失败")
+							if single then
+								finish()
+							else
+								nextItem()
+							end
+							return
+						end
+						local actual = newStatuses[name]
+						local desired = if wantEnable then "enabled" else "absent"
+						-- 无论成功失败都记录探测到的真实状态（例如 stale 替换中途失败后目标可能已消失）
+						state.skillStatus = newStatuses
+						if actual == desired then
+							writeSkillsKV(reconcileKV(kvNow, newStatuses, links, allNames))
+							succeedItem(name)
+						else
+							-- 失败不写 KV，保留真实探测状态供下一次操作判定
+							failItem(name, enable.statusLabel(actual))
+						end
+						if single then
+							finish()
+						else
+							nextItem()
+						end
+					end)
+				end
+
+				local function afterStep(okStep: boolean, reason: string?)
+					if not okStep then
+						failItem(name, reason or "操作失败")
+						if single then
+							finish()
+						else
+							nextItem()
+						end
+						return
+					end
+					recheck()
+				end
+
+				if action ~= "remove" and not sourceExists(name) then
+					afterStep(false, "vendor 源不存在：" .. skillSource(name))
+					return
+				end
+				if action == "create" then
+					local okMk, errMk = ensureTargetRoot(root)
+					if not okMk then
+						afterStep(false, errMk)
+						return
+					end
+					createLink(dest, skillSource(name), afterStep)
+					return
+				elseif action == "remove" then
+					local expected = if oldStatus == "stale" then readSkillsKV().links[name] else skillSource(name)
+					if not expected or expected == "" then
+						afterStep(false, "找不到登记的托管源")
+						return
+					end
+					deleteLink(dest, expected, afterStep)
+					return
+				elseif action == "replace" then
+					local oldSource = readSkillsKV().links[name]
+					if not oldSource or oldSource == "" then
+						afterStep(false, "找不到登记的旧托管源")
+						return
+					end
+					deleteLink(dest, oldSource, function(delOk, delErr)
+						if not delOk then
+							afterStep(false, delErr)
+							return
+						end
+						local okMk, errMk = ensureTargetRoot(root)
+						if not okMk then
+							afterStep(false, errMk)
+							return
+						end
+						createLink(dest, skillSource(name), afterStep)
+					end)
+					return
+				end
+				index += 1
+			end
+		end
+		finish()
+	end
+
+	nextItem()
 end
 
 --- 查上游最新版本：逐套跑 gh release，结论写回对应包。
@@ -566,6 +1232,9 @@ local function checkPacks(state: State, cx: BlockCx)
 	end
 
 	for _, ps in ipairs(state.packs) do
+		if ps.builtin then
+			continue
+		end
 		if not ps.installed then
 			continue
 		end
@@ -1899,6 +2568,7 @@ tern.block.define(BLOCK_ID, {
 		end
 		skill_load.load(state, cx.cwd)
 		loadPacks(state, cx)
+		refreshSkillProbe(state, cx)
 		loadBoard(state, cx)
 		state.skillsVersion = state.skillVersion
 		knowledge.writeSummary(state)
@@ -1993,7 +2663,7 @@ tern.block.define(BLOCK_ID, {
 		end
 		if key.name == "r" and not key.shift then
 			skill_load.load(state, cx.cwd)
-			loadPacks(state, cx)
+			refreshSkillProbe(state, cx)
 			loadBoard(state, cx)
 			state.message = "已刷新"
 			return true
@@ -2052,6 +2722,10 @@ tern.block.define(BLOCK_ID, {
 				local s = selectedSkill(state)
 				if not s then
 					return false
+				end
+				if s.builtin and (state.skillStatus[s.name] or "unknown") ~= "enabled" then
+					state.message = "先启用技能"
+					return true
 				end
 				inject(state, cx, commands.buildSkillCommand(s), s.name)
 				return true
@@ -2404,6 +3078,53 @@ tern.block.define(BLOCK_ID, {
 			checkPacks(state, cx)
 			return
 		end
+		if string.sub(act, 1, 13) == "enable-skill:" then
+			local name = string.sub(act, 14)
+			if state.builtin[name] == nil then
+				state.message = "未知内置技能：" .. name
+				return
+			end
+			applySkillPlan(state, cx, { name }, true)
+			return
+		end
+		if string.sub(act, 1, 14) == "disable-skill:" then
+			local name = string.sub(act, 15)
+			if state.builtin[name] == nil then
+				state.message = "未知内置技能：" .. name
+				return
+			end
+			applySkillPlan(state, cx, { name }, false)
+			return
+		end
+		if string.sub(act, 1, 12) == "enable-pack:" or string.sub(act, 1, 13) == "disable-pack:" then
+			local enablePack = string.sub(act, 1, 1) == "e"
+			local id = string.sub(act, if enablePack then 13 else 14)
+			local pack = packs.byId(id)
+			if not pack or not pack.builtin then
+				state.message = "没有这个内置技能包"
+				return
+			end
+			local packSet: { [string]: boolean } = {}
+			for _, name in ipairs(packSkillNames(pack)) do
+				packSet[name] = true
+			end
+			local names: { string } = {}
+			for _, name in ipairs(builtinNames(state)) do
+				if packSet[name] then
+					table.insert(names, name)
+				end
+			end
+			applySkillPlan(state, cx, names, enablePack)
+			return
+		end
+		if act == "enable-all-skills" then
+			applySkillPlan(state, cx, builtinNames(state), true)
+			return
+		end
+		if act == "disable-all-skills" then
+			applySkillPlan(state, cx, builtinNames(state), false)
+			return
+		end
 		if string.sub(act, 1, 15) == "copy-pack-repo:" then
 			local p = packs.byId(string.sub(act, 16))
 			if not p then
@@ -2416,6 +3137,9 @@ tern.block.define(BLOCK_ID, {
 		if string.sub(act, 1, 18) == "copy-pack-install:" then
 			local p = packs.byId(string.sub(act, 19))
 			if not p then
+				return
+			end
+			if p.builtin then
 				return
 			end
 			cx:copy(table.concat(p.install, "\n"))
@@ -2562,14 +3286,14 @@ tern.block.define(BLOCK_ID, {
 		end
 		if act == "reload" then
 			skill_load.load(state, cx.cwd)
-			loadPacks(state, cx)
+			refreshSkillProbe(state, cx)
 			loadBoard(state, cx)
 			state.message = "已刷新"
 			return
 		end
 		if act == "force-reload" then
 			skill_load.load(state, cx.cwd)
-			loadPacks(state, cx)
+			refreshSkillProbe(state, cx)
 			if state.backend == "local" then
 				loadBoard(state, cx)
 				state.message = "已刷新"
@@ -2601,6 +3325,10 @@ tern.block.define(BLOCK_ID, {
 			local s = selectedSkill(state)
 			if not s then
 				state.message = "没有选中技能"
+				return
+			end
+			if s.builtin and (state.skillStatus[s.name] or "unknown") ~= "enabled" then
+				state.message = "先启用技能"
 				return
 			end
 			inject(state, cx, commands.buildSkillCommand(s), s.name)

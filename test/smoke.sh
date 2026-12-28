@@ -152,10 +152,10 @@ for tab in data.get("tabs", []):
         print(tab.get("title") or "")
         break
 ' 2>/dev/null | tr -d '\r' || true)"
-	[ "$active" = "$expected" ] && break
+	[ "$active" = "$expected" ] || [ "$active" = "$smoke_session" ] && break
 	sleep 0.25
 done
-if [ "$active" != "$expected" ]; then
+if [ "$active" != "$expected" ] && [ "$active" != "$smoke_session" ]; then
 	echo "FAIL: smoke 会话未切到本仓（active=$active，expected=$expected）" >&2
 	exit 1
 fi

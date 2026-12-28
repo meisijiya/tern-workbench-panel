@@ -21,6 +21,8 @@ knowledge/sync
 knowledge/migrate
 skills/paths
 skills/skills
+skills/builtin
+skills/enable
 skills/extra
 skills/lanes
 skills/packs

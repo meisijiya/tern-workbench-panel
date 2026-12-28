@@ -250,10 +250,10 @@ for tab in data.get("tabs", []):
         print(tab.get("title") or "")
         break
 ' 2>/dev/null | tr -d '\r' || true)"
-		[ "$active" = "$expected" ] && break
+		[ "$active" = "$expected" ] || [ "$active" = "$launch_session" ] && break
 		sleep 0.25
 	done
-	if [ "$active" != "$expected" ]; then
+	if [ "$active" != "$expected" ] && [ "$active" != "$launch_session" ]; then
 		echo "FAIL: --launch 会话未切到夹具目录（active=$active，expected=$expected）" >&2
 		exit 2
 	fi

@@ -1,6 +1,7 @@
 --!strict
 -- 技能页：每个泳道一张可折叠卡片。
 
+local enable = require("./enable")
 local lanes = require("./lanes")
 local load = require("./load")
 local skills = require("./skills")
@@ -17,6 +18,7 @@ export type State = {
 	skills: { skills.Skill },
 	lanes: { lanes.Lane },
 	root: string?,
+	skillStatus: { [string]: string },
 }
 
 local SKILL_LIST = "skills"
@@ -55,11 +57,24 @@ function M.view(state: State): Node
 		for _, name in ipairs(lane.skills) do
 			local s = byName[name]
 			if s then
+				local tone: string? = if s.name == state.skillSel then "accent" else nil
+				local detail: any = nil
+				if s.builtin then
+					local status = state.skillStatus[s.name] or "unknown"
+					detail = ui.span(
+						"随插件内置 · " .. enable.statusLabel(status),
+						if status == "conflict" then "warning" else "muted"
+					)
+					if status == "conflict" then
+						tone = "warning"
+					end
+				end
 				table.insert(items, {
 					label = { ui.span(s.name, "strong") },
+					detail = detail,
 					value = "/skill:" .. s.name,
 					icon = "sparkle",
-					tone = if s.name == state.skillSel then "accent" else nil,
+					tone = tone,
 				})
 			end
 		end

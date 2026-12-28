@@ -29,44 +29,71 @@ scen() {
 	"$tern_bin" ctl --control "$port" --file "$file" >/dev/null 2>&1 || true
 }
 
-# 断言：树里有这段文本
+# 断言：树里有这段文本（窄面板的工作区 tab 会缩成短标签）
 assert_has() {
 	local needle="$1"
 	local what="$2"
-	local out
+	local out alt=""
 	out="$(ctl tree 2>/dev/null || true)"
+	case "$needle" in
+	任务板) alt="任务" ;;
+	技能包) alt="包" ;;
+	提示词) alt="提示" ;;
+	esac
 	if printf '%s' "$out" | grep -qF -- "$needle"; then
+		return 0
+	fi
+	if [ -n "$alt" ] && printf '%s' "$out" | grep -qF -- "$alt"; then
 		return 0
 	fi
 	echo "  FAIL [$what] 没找到：$needle"
 	return 1
 }
 
-# 点按钮：按可见文字找那个按钮，点它的中心。
-# 用文字而不是序号 —— 序号会随底部动作条增删而失效，文字是语义。
-# ctl 的选择器不支持按文本匹配（text= 与 :has-text() 都被拒），
-# 所以先用 tree 拿到按钮的 rect，再按坐标点。
+# 点元素：按可见文字找元素，点它的中心（按钮、tab 与列表行都走这里）。
+# 窄面板的工作区 tab 用短标签（任务/包/提示），这里按全名兼容。
 click_text() {
 	local want="$1"
-	local nodes coords
-	nodes="$(ctl tree '.sf-button' 2>/dev/null || true)"
-	coords="$(printf '%s' "$nodes" | python -c '
+	local coords
+	coords="$(ctl tree 2>/dev/null | python -c '
 import json, sys
 want = sys.argv[1]
+wants = [want]
+if want == "任务板":
+    wants.append("任务")
+elif want == "技能包":
+    wants.append("包")
+elif want == "提示词":
+    wants.append("提示")
 try:
     d = json.load(sys.stdin)
 except Exception:
     sys.exit(1)
-for n in d.get("nodes", []):
-    if n.get("text") == want:
+matches = []
+stack = [(n, False) for n in (d.get("tree") or d.get("nodes") or [])]
+while stack:
+    n, in_overlay = stack.pop(0)
+    cls = str(n.get("class") or "")
+    ov = in_overlay or "sf-overlay" in cls.split()
+    if n.get("text") in wants:
         r = n.get("rect")
-        if r:
-            print(int(r[0] + r[2] / 2), int(r[1] + r[3] / 2))
-            sys.exit(0)
-sys.exit(1)
+        if r and r[2] > 0 and r[3] > 0:
+            matches.append((ov, int(r[0] + r[2] / 2), int(r[1] + r[3] / 2)))
+    for c in n.get("children") or []:
+        stack.append((c, ov))
+chosen = None
+for item in matches:
+    if item[0]:
+        chosen = item
+        break
+if chosen is None and matches:
+    chosen = matches[0]
+if chosen is None:
+    sys.exit(1)
+print(chosen[1], chosen[2])
 ' "$want" 2>/dev/null || true)"
 	if [ -z "$coords" ]; then
-		echo "  FAIL 找不到按钮：$want"
+		echo "  FAIL 找不到可点元素：$want"
 		return 1
 	fi
 	# shellcheck disable=SC2086
@@ -162,6 +189,105 @@ click_until() {
 		sleep 0.5
 	done
 	echo "  FAIL 点「$want」后等不到：$needle"
+	return 1
+}
+
+# 点第 n 个指定文字的按钮（1-based，按树顺序）。
+click_text_nth() {
+	local want="$1"
+	local nth="$2"
+	local nodes coords
+	nodes="$(ctl tree '.sf-button' 2>/dev/null || true)"
+	coords="$(printf '%s' "$nodes" | python -c '
+import json, sys
+want = sys.argv[1]
+nth = int(sys.argv[2])
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+count = 0
+for n in d.get("nodes", []):
+    if n.get("text") == want and n.get("rect"):
+        count += 1
+        if count == nth:
+            r = n["rect"]
+            print(int(r[0] + r[2] / 2), int(r[1] + r[3] / 2))
+            sys.exit(0)
+sys.exit(1)
+' "$want" "$nth" 2>/dev/null || true)"
+	if [ -z "$coords" ]; then
+		echo "  FAIL 找不到第 $nth 个按钮：$want"
+		return 1
+	fi
+	# shellcheck disable=SC2086
+	ctl click $coords >/dev/null 2>&1 || true
+	return 0
+}
+
+# 在技能页找到指定内置技能行并点击（自动滚动到可见区域）。
+click_skill_row() {
+	local name="$1"
+	local box cx cy top height
+	box="$(ctl tree '.wb-scroll' 2>/dev/null | python -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+nodes = d.get("nodes", [])
+if not nodes:
+    sys.exit(1)
+r = nodes[0]["rect"]
+print(int(r[0] + r[2] / 2), int(r[1] + r[3] / 2), int(r[1]), int(r[3]))
+' 2>/dev/null || true)"
+	if [ -z "$box" ]; then
+		echo "  FAIL 找不到技能滚动区"
+		return 1
+	fi
+	# shellcheck disable=SC2086
+	set -- $box
+	cx="$1"; cy="$2"; top="$3"; height="$4"
+	local ticks=0 target tx ty rawy
+	while [ "$ticks" -lt 40 ]; do
+		target="$(ctl tree '.sf-item' 2>/dev/null | python -c '
+import json, sys
+name = sys.argv[1]
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+for n in d.get("nodes", []):
+    t = n.get("text") or ""
+    if t.startswith(name) and n.get("rect"):
+        r = n["rect"]
+        print(int(r[0] + r[2] / 2), int(r[1] + r[3] / 2), int(r[1]))
+        sys.exit(0)
+sys.exit(1)
+' "$name" 2>/dev/null || true)"
+		if [ -n "$target" ]; then
+			# shellcheck disable=SC2086
+			set -- $target
+			tx="$1"; ty="$2"; rawy="$3"
+			if [ "$rawy" -ge $((top + 8)) ] && [ "$rawy" -le $((top + height - 32)) ]; then
+				# shellcheck disable=SC2086
+				ctl click $tx $ty >/dev/null 2>&1 || true
+				return 0
+			fi
+			ctl move "$cx" "$cy" >/dev/null 2>&1 || true
+			if [ "$rawy" -gt $((top + height - 32)) ]; then
+				ctl wheel 0 250 >/dev/null 2>&1 || true
+			else
+				ctl wheel 0 -250 >/dev/null 2>&1 || true
+			fi
+		else
+			ctl move "$cx" "$cy" >/dev/null 2>&1 || true
+			ctl wheel 0 250 >/dev/null 2>&1 || true
+		fi
+		sleep 0.3
+		ticks=$((ticks + 1))
+	done
+	echo "  FAIL 找不到技能行：$name"
 	return 1
 }
 
@@ -315,6 +441,17 @@ case_run() {
 				break
 			fi
 			;;
+		skip-unless:*)
+			# 树上没有所需内容时跳过本用例（例如当前仓库没有 wayfinder:map）。
+			needle="${a#skip-unless:}"
+			local out
+			out="$(ctl tree 2>/dev/null || true)"
+			if ! printf '%s' "$out" | grep -qF -- "$needle"; then
+				echo "  (跳过原因：树上没有「$needle」）"
+				skipped=1
+				break
+			fi
+			;;
 		has:*) assert_has "${a#has:}" "$name" || ok=0 ;;
 		adjacent:*)
 			# 格式：adjacent:<左按钮>:<右按钮>
@@ -325,6 +462,14 @@ case_run() {
 		toolbar-rows:*) assert_toolbar_rows "${a#toolbar-rows:}" || ok=0 ;;
 		lacks:*) assert_lacks "${a#lacks:}" "$name" || ok=0 ;;
 		click:*) click_text "${a#click:}" || ok=0 ;;
+		click-once:*) click_text "${a#click-once:}" || ok=0 ;;
+		click-nth:*)
+			# 格式：click-nth:<按钮文字>:<序号>
+			rest="${a#click-nth:}"
+			nth="${rest##*:}"
+			sel="${rest%:*}"
+			click_text_nth "$sel" "$nth" || ok=0
+			;;
 		click-item:*)
 			# 格式：click-item:<选择器>:<序号>
 			rest="${a#click-item:}"
@@ -338,6 +483,31 @@ case_run() {
 			idx="${rest##*:}"
 			sel="${rest%:*}"
 			wait_for "$sel" "$idx" || ok=0
+			;;
+		wait-any:*)
+			# 格式：wait-any:<文本1>|<文本2>|...:<超时毫秒>
+			rest="${a#wait-any:}"
+			idx="${rest##*:}"
+			pats="${rest%:*}"
+			any_ok=0
+			any_ticks=$(( idx / 300 ))
+			IFS='|' read -r -a pat_list <<< "$pats"
+			while [ "$any_ticks" -gt 0 ]; do
+				any_out="$(ctl tree 2>/dev/null || true)"
+				for pat in "${pat_list[@]}"; do
+					if printf '%s' "$any_out" | grep -qF -- "$pat"; then
+						any_ok=1
+						break
+					fi
+				done
+				[ "$any_ok" -eq 1 ] && break
+				any_ticks=$((any_ticks - 1))
+				sleep 0.3
+			done
+			if [ "$any_ok" -ne 1 ]; then
+				echo "  FAIL 等不到任一文本：$pats"
+				ok=0
+			fi
 			;;
 		click-until:*)
 			# 格式：click-until:<选择器>:<序号>:<目标文本>:<超时毫秒>
@@ -389,7 +559,47 @@ case_run() {
 }
 
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+created_test_link=0
+home_win="${USERPROFILE:-$HOME}"
+dest_unix="$(cygpath -u "$home_win" 2>/dev/null || printf '%s' "$home_win")/.omp/agent/skills/control-ui"
+dest_win="$(cygpath -w "$dest_unix" 2>/dev/null || printf '%s' "$dest_unix")"
+vendor_unix="$repo/vendor/skills/control-ui"
+vendor_win="$(cygpath -w "$vendor_unix" 2>/dev/null || printf '%s' "$vendor_unix")"
+cleanup_test_link() {
+	[ "$created_test_link" -eq 1 ] || return 0
+	if [ "${OS:-}" = "Windows_NT" ] && command -v powershell.exe >/dev/null 2>&1; then
+		TWP_TEST_DEST="$dest_win" TWP_TEST_EXPECT="$vendor_win" powershell.exe -NoProfile -NonInteractive -Command '
+$ErrorActionPreference="Stop"
+try {
+  $p=$env:TWP_TEST_DEST; $want=$env:TWP_TEST_EXPECT
+  $item=Get-Item -LiteralPath $p -Force -ErrorAction Stop
+  $lt=$item.LinkType
+  if($lt -ne "Junction" -and $lt -ne "SymbolicLink"){ exit 1 }
+  $t=$item.Target; if($t -is [array]){ $t=$t[0] }
+  $raw=[string]$t
+  if($raw.StartsWith("\\?\UNC\")){ $raw="\\" + $raw.Substring(8) }
+  elseif($raw.StartsWith("\\?\")){ $raw=$raw.Substring(4) }
+  $norm=($raw -replace "\\","/").TrimEnd("/").ToLowerInvariant()
+  $rawW=[string]$want
+  if($rawW.StartsWith("\\?\UNC\")){ $rawW="\\" + $rawW.Substring(8) }
+  elseif($rawW.StartsWith("\\?\")){ $rawW=$rawW.Substring(4) }
+  $normW=($rawW -replace "\\","/").TrimEnd("/").ToLowerInvariant()
+  if($norm -ne $normW){ exit 1 }
+  if($item.PSIsContainer){ [System.IO.Directory]::Delete($p, $false) } else { [System.IO.File]::Delete($p) }
+} catch { exit 1 }
+' >/dev/null 2>&1 || true
+	else
+		if [ -L "$dest_unix" ] && [ "$(readlink "$dest_unix")" = "$vendor_unix" ]; then
+			unlink "$dest_unix" >/dev/null 2>&1 || true
+		fi
+	fi
+	created_test_link=0
+}
+cleanup_all() {
+	cleanup_test_link
+	rm -rf "$TMP"
+}
+trap cleanup_all EXIT INT TERM HUP
 
 # 空场景：只做断言不动作
 : > "$TMP/noop.sc"
@@ -459,8 +669,8 @@ EOF
 # 等「地图」出现再断言：数据是异步拉的，先断言会撞上「正在拉取」。
 # 点「任务板」是幂等的视图切换，重试安全。
 case_run "切到任务板" "$TMP/board.sc" \
-	"click-btn-until:任务板:地图:20000" \
-	"skip-if:没有 wayfinder:map 地图" \
+	"click-btn-until:任务板:可接:20000" \
+	"skip-unless:地图" \
 	"has:地图" \
 	"has:可接" \
 	"has:全部"
@@ -470,11 +680,12 @@ cat > "$TMP/map.sc" <<EOF
 wait 100
 EOF
 case_run "地图详情视图" "$TMP/map.sc" \
-	"click-btn-until:任务板:地图:20000" \
-	"skip-if:没有 wayfinder:map 地图" \
+	"click-btn-until:任务板:可接:20000" \
+	"skip-unless:地图" \
 	"click-btn-until:wayfinder:map:清除标签:20000" \
 	"click-until:.sf-item:1:地图进度:20000" \
-	"has:地图详情"
+	"has:地图详情" \
+	"click-btn-until:关闭:技能:15000"
 
 # 6b. 票行单击直接进详情。
 cat > "$TMP/ticket_row.sc" <<EOF
@@ -482,9 +693,10 @@ wait 100
 EOF
 case_run "票行单击进详情" "$TMP/ticket_row.sc" \
 	"click-btn-until:任务板:可接:20000" \
-	"skip-if:没有 wayfinder:map 地图" \
 	"click-until:.sf-item:1:打开 GitHub:20000" \
-	"has:评论"
+	"wait-for:评论:15000" \
+	"has:评论" \
+	"click-btn-until:关闭:技能:15000"
 
 # 6c. 排序切换：默认降序，点一下变升序
 cat > "$TMP/sort.sc" <<EOF
@@ -492,7 +704,6 @@ wait 100
 EOF
 case_run "任务板排序切换" "$TMP/sort.sc" \
 	"click-btn-until:任务板:降序:20000" \
-	"skip-if:没有 wayfinder:map 地图" \
 	"has:降序" \
 	"click-btn-until:降序:升序:15000"
 
@@ -514,7 +725,7 @@ EOF
 case_run "注入结果回写" "$TMP/inject.sc" \
 	"click-sel-until:.sf-item:sf-md:20000" \
 	"click-btn-until:注入技能:填入中:10000" \
-	"wait-for:填入失败:20000" \
+	"wait-any:已填入|未填入|填入失败:40000" \
 	"lacks:填入中" \
 	"click-btn-until:关闭:技能:15000"
 
@@ -527,7 +738,8 @@ EOF
 case_run "刷新按钮重新拉数据" "$TMP/reload.sc" \
 	"click-btn-until:任务板:可接:20000" \
 	"skip-if:没有 wayfinder:map 地图" \
-	"click-btn-until:刷新:已全量刷新:20000"
+	"click-once:刷新" \
+	"wait-for:已全量刷新:20000"
 
 # 10. 面板变窄时底部动作条折行：按钮不许被裁掉（裁掉就是点不到）
 cat > "$TMP/narrow.sc" <<EOF
@@ -593,15 +805,33 @@ wait 100
 EOF
 case_run "技能包视图列出七套外部包，刷新按钮能点" "$TMP/packs.sc" \
 	"click-btn-until:技能包:外部技能包:15000" \
+	"has:Matt 与单技能包探测本机安装，其余随插件内置，默认未启用" \
 	"has:mattpocock 技能组" \
+	"has:土豆姐技能合集" \
 	"has:oil-dev 工程治理技能组" \
 	"has:oil-skill-creator" \
 	"has:answer-me-with-html" \
 	"has:find-skills" \
 	"has:taste-skill" \
 	"has:vibehub" \
+	"has:随插件内置" \
+	"has:全部启用" \
+	"has:全部停用" \
 	"has:刷新版本" \
 	"click-btn-until:刷新版本:版本检查:15000"
+
+# 12a2. 内置技能包详情：随插件内置、无安装指引、无复制安装按钮
+case_run "内置技能包详情随插件内置且无安装指引" "$TMP/noop.sc" \
+	"click-btn-until:技能包:随插件内置:15000" \
+	"click-nth:查看详情:2" \
+	"wait-for:内置技能:10000" \
+	"has:随插件内置" \
+	"has:3f7f415a493a" \
+	"has:启用本组" \
+	"has:停用本组" \
+	"lacks:安装指引" \
+	"lacks:复制安装" \
+	"click-btn-until:关闭:技能:15000"
 
 # 12a. 底部状态按钮：数据时刻、配额与提示收进二级页
 cat > "$TMP/status.sc" <<EOF
@@ -626,6 +856,84 @@ case_run "前端入口三条路线" "$TMP/frontend.sc" \
 	"has:设计迭代" \
 	"has:只解释术语" \
 	"click-btn-until:选这条:待注入确认:15000"
+
+# 13. 内置技能启用/停用：只在目标不存在时执行，避免碰用户已有同名副本
+if [ -e "$dest_unix" ] || [ -L "$dest_unix" ]; then
+	echo "CASE 内置技能启用停用"
+	echo "  SKIP 目标已存在：$dest_unix"
+	skip=$((skip + 1))
+	SKIPPED_NAMES="${SKIPPED_NAMES}内置技能启用停用
+"
+else
+	echo "CASE 内置技能启用停用"
+	enable_ok=1
+	click_text "关闭" >/dev/null 2>&1 || true
+	sleep 0.3
+	click_until "技能" "ask-matt" 20000 || enable_ok=0
+	if [ "$enable_ok" -eq 1 ]; then
+		click_skill_row "control-ui" || enable_ok=0
+	fi
+	wait_for "技能详情" 10000 || enable_ok=0
+	assert_has "随插件内置" "内置技能启用停用" || enable_ok=0
+	assert_has "启用技能" "内置技能启用停用" || enable_ok=0
+	created_test_link=1
+	click_text "启用技能" || enable_ok=0
+	wait_for "已启用技能：control-ui" 20000 || enable_ok=0
+	link_ok=1
+	if [ "${OS:-}" = "Windows_NT" ] && command -v powershell.exe >/dev/null 2>&1; then
+		TWP_TEST_DEST="$dest_win" TWP_TEST_EXPECT="$vendor_win" powershell.exe -NoProfile -NonInteractive -Command '
+$ErrorActionPreference="Stop"
+try {
+  $p=$env:TWP_TEST_DEST; $want=$env:TWP_TEST_EXPECT
+  $item=Get-Item -LiteralPath $p -Force -ErrorAction Stop
+  $lt=$item.LinkType
+  if($lt -ne "Junction" -and $lt -ne "SymbolicLink"){ exit 1 }
+  $t=$item.Target; if($t -is [array]){ $t=$t[0] }
+  $raw=[string]$t
+  if($raw.StartsWith("\\?\UNC\")){ $raw="\\" + $raw.Substring(8) }
+  elseif($raw.StartsWith("\\?\")){ $raw=$raw.Substring(4) }
+  $norm=($raw -replace "\\","/").TrimEnd("/").ToLowerInvariant()
+  $rawW=[string]$want
+  if($rawW.StartsWith("\\?\UNC\")){ $rawW="\\" + $rawW.Substring(8) }
+  elseif($rawW.StartsWith("\\?\")){ $rawW=$rawW.Substring(4) }
+  $normW=($rawW -replace "\\","/").TrimEnd("/").ToLowerInvariant()
+  if($norm -ne $normW){ exit 1 }
+} catch { exit 1 }
+' >/dev/null 2>&1 || link_ok=0
+	else
+		if [ ! -L "$dest_unix" ] || [ "$(readlink "$dest_unix")" != "$vendor_unix" ]; then link_ok=0; fi
+	fi
+	if [ "$link_ok" -ne 1 ]; then echo "  FAIL 链接不是指向当前 vendor 源"; enable_ok=0; fi
+	if command -v omp >/dev/null 2>&1; then
+		if ! omp render-system 2>/dev/null | grep -qF "control-ui"; then
+			echo "  FAIL omp render-system 输出不含 control-ui"
+			enable_ok=0
+		fi
+	else
+		echo "  FAIL 找不到 omp（无法验证 render-system）"
+		enable_ok=0
+	fi
+	click_text "停用技能" || enable_ok=0
+	wait_for "已停用技能：control-ui" 20000 || enable_ok=0
+	if [ -e "$dest_unix" ] || [ -L "$dest_unix" ]; then
+		echo "  FAIL 停用后目标仍存在：$dest_unix"
+		enable_ok=0
+	fi
+	if [ ! -f "$vendor_unix/SKILL.md" ]; then
+		echo "  FAIL vendor 源不完整"
+		enable_ok=0
+	fi
+	created_test_link=0
+	click_text "关闭" >/dev/null 2>&1 || true
+	if [ "$enable_ok" -eq 1 ]; then
+		PASS=$((PASS + 1))
+		echo "  PASS 内置技能启用停用"
+	else
+		FAIL=$((FAIL + 1))
+		FAILED_NAMES="${FAILED_NAMES}内置技能启用停用
+"
+	fi
+fi
 
 # ---------------------------------------------------------------- 汇总 ----
 

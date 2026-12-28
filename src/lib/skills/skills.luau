@@ -17,6 +17,12 @@ export type Skill = {
 	extras: { string },
 	-- SKILL.md 的绝对路径：点开才读正文时要用。
 	path: string,
+	-- 随插件内置的技能带 true；Matt 技能与历史字段保持 nil。
+	builtin: boolean?,
+	-- 内置技能所属分组（cursor / oil）。
+	group: string?,
+	-- 内置技能当前 vendor 副本基于的上游 commit。
+	baseCommit: string?,
 }
 
 export type SkillPackage = {

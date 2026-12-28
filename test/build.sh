@@ -3,6 +3,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 luau="${1:-luau}"
 python "$repo/test/check_presets.py"
+python "$repo/test/test_skills.py"
 mods_file="$repo/test/modules.txt"
 out="${TMPDIR:-/tmp}/tern-workbench-tests.luau"
 python - "$repo" "$mods_file" "$out" <<'PY'
