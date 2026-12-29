@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-DIFF_COMMON = ["--no-color", "--no-ext-diff", "--find-renames"]
+DIFF_COMMON = ["--no-color", "--no-ext-diff", "--no-textconv", "--find-renames"]
 # 显式锁定全部 diff / moved ANSI 配色与路径格式，免疫用户 ~/.gitconfig 自定义配色或 diff.noprefix
 MOVED_COLOR_ARGS = [
     x
@@ -237,7 +237,7 @@ def collect_diff(root: Path, range_args: list[str]) -> tuple[dict[str, dict[str,
         root,
         [
             *MOVED_COLOR_ARGS,
-            "diff", "--no-ext-diff", "--find-renames", "--color=always",
+            "diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--color=always",
             "--color-moved=dimmed-zebra", "--color-moved-ws=ignore-space-change", "--unified=0",
             *range_args,
         ],

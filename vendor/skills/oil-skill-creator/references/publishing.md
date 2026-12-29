@@ -51,7 +51,7 @@
 
 ## 发布前门槛
 
-- description 同时覆盖正向和反向触发；
+- model-invoked 的 description 同时覆盖正向和反向触发；user-invoked 的 description 只写一句面向人类的摘要；
 - SKILL.md 没有历史案例、个人路径和修改记录；
 - 所有本地资源链接存在；
 - 确定、重复并且必做的流程已写成脚本，并有回归测试；
@@ -75,7 +75,7 @@
 严格校验通过后打包：
 
 ```text
-<python> <oil-skill-creator>/scripts/package_skill.py <skill-path> --public --strict --weak-model --universal
+<python> "$SKILL_DIR"/scripts/package_skill.py <skill-path> --public --strict --weak-model --universal
 ```
 
 `.skill` 发布包默认排除：

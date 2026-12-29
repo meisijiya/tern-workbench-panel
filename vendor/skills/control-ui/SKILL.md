@@ -1,11 +1,11 @@
 ---
 name: control-ui
-description: Build or adapt a local browser/CDP harness to drive and inspect a web, IDE, or Electron UI. Use for local UI verification, screenshots, accessibility snapshots, perf profiles, visual diffs, or reproducing UI bugs.
+description: "Build or adapt a local browser/CDP harness to drive and inspect a web, IDE, or Electron UI. Use for local UI verification, screenshots, accessibility snapshots, perf profiles, visual diffs, or reproducing UI bugs. For root-cause diagnosis of an unexplained bug, use diagnosing-bugs."
 ---
 
 # Control UI
 
-Use local browser automation to verify UI behavior with evidence. First reuse the repo's own Playwright, browser, or Electron harness if it exists; otherwise assemble a temporary local harness around the app's dev server or Chromium debug port.
+Use local browser automation to verify UI behavior with evidence. First reuse the repo's own Playwright, browser, or Electron harness if it exists; otherwise assemble a temporary local harness around the app's dev server or Chromium debug port. For root-cause diagnosis of an unexplained bug, start with `diagnosing-bugs`.
 
 ## What It Is Used For
 
@@ -29,13 +29,18 @@ Use local browser automation to verify UI behavior with evidence. First reuse th
 Use the repo's installed browser tooling when possible. If the repo already has Playwright, a minimal one-off probe looks like:
 
 ```javascript
+import { mkdtemp } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { chromium } from "playwright";
 
+const artifacts = await mkdtemp(path.join(os.tmpdir(), "ui-harness-"));
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 await page.goto("http://127.0.0.1:<port>");
 await page.getByRole("button", { name: /submit/i }).click();
-await page.screenshot({ path: "/tmp/ui-harness-after.png", fullPage: true });
+await page.screenshot({ path: path.join(artifacts, "after.png"), fullPage: true });
+console.log(`Artifacts: ${artifacts}`);
 await browser.close();
 ```
 
@@ -46,8 +51,12 @@ Do not add Playwright as a project dependency just for this probe unless the use
 For Electron or a Chromium app launched with `--remote-debugging-port=<port>`, connect over CDP:
 
 ```javascript
+import { mkdtemp } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { chromium } from "playwright";
 
+const artifacts = await mkdtemp(path.join(os.tmpdir(), "ui-harness-"));
 const browser = await chromium.connectOverCDP("http://127.0.0.1:<debug-port>");
 const pages = browser.contexts().flatMap((context) => context.pages());
 let page;
@@ -66,7 +75,8 @@ if (!page) {
   throw new Error("No matching app page found");
 }
 
-await page.screenshot({ path: "/tmp/ui-harness-cdp.png", fullPage: true });
+await page.screenshot({ path: path.join(artifacts, "cdp.png"), fullPage: true });
+console.log(`Artifacts: ${artifacts}`);
 await browser.close();
 ```
 
@@ -106,4 +116,4 @@ When multiple app windows/tabs share a debug port:
 - Keep test data local and disposable.
 - Do not store screenshots or heap snapshots from privacy-sensitive workspaces unless the user explicitly agrees.
 - Do not hard-code selectors, ports, or script paths from another repository. Discover the current repo's local app markers.
-- Clean up dev servers, debug sessions, and temp profiles when done.
+- Clean up dev servers, debug sessions, and temp profiles when done. Remove disposable `ui-harness-*` artifact directories unless the user asked for before/after evidence.

@@ -12,11 +12,6 @@ type Node = any
 
 local M = {}
 
-local GROUP_LABELS: { [string]: string } = {
-	cursor = "土豆姐",
-	oil = "oil",
-}
-
 local function dirOf(path: string): string?
 	local dir = string.match(path, "^(.*)[/\\][^/\\]+$")
 	if dir == nil or dir == "" then
@@ -36,7 +31,7 @@ export type State = {
 
 local function builtinReason(status: string, name: string): string?
 	if status == "conflict" then
-		return "同名路径已被占用，未覆盖。~/.omp/agent/skills/" .. name .. " 已存在真实目录、文件或指向他处的链接，面板不会覆盖或删除。"
+		return "同名路径已被占用：~/.omp/agent/skills、~/.agents/skills 或 ~/.claude/skills 中已存在 " .. name .. " 的副本或指向他处的链接。可「卸载并启用」接管，或「卸载已安装」删除副本。"
 	elseif status == "unknown" then
 		return "状态检查失败，暂时无法确认同名路径状态。"
 	elseif status == "stale" then
@@ -76,16 +71,15 @@ function M.view(state: State): Node
 			local status: string? = nil
 			if s.builtin then
 				status = state.skillStatus[s.name] or "unknown"
-				local groupLabel = if s.origin then s.origin else (GROUP_LABELS[s.group or ""] or s.group or "")
+				local groupLabel = if s.origin then s.origin else extra.labelFor(s.group or "")
 				table.insert(body, ui.text({
 					ui.span("随插件内置", "muted"),
 					ui.span("  ·  分组：" .. groupLabel, "muted"),
 				}))
 				table.insert(body, ui.text(ui.span("baseCommit：" .. (s.baseCommit or "未知"), "muted")))
-				local statusTone = if status == "conflict" or status == "unknown" then "warning" else if status == "enabled" then "success" else "muted"
 				table.insert(body, ui.text({
 					ui.span("状态：", "muted"),
-					ui.span(enable.statusLabel(status), statusTone),
+					ui.span(enable.statusLabel(status), enable.statusTone(status)),
 				}))
 				local reason = builtinReason(status, s.name)
 				if reason then
@@ -157,6 +151,24 @@ function M.view(state: State): Node
 						busy = busy,
 						disabled = busyDisabled,
 						actions = { click = "disable-skill:" .. s.name },
+					}))
+				elseif status == "conflict" then
+					table.insert(foot, ui.button("卸载并启用", {
+						icon = "refresh",
+						size = "sm",
+						variant = "primary",
+						tone = "warning",
+						busy = busy,
+						disabled = busyDisabled,
+						actions = { click = "takeover-skill:" .. s.name },
+					}))
+					table.insert(foot, ui.button("卸载已安装", {
+						icon = "close",
+						size = "sm",
+						tone = "warning",
+						busy = busy,
+						disabled = busyDisabled,
+						actions = { click = "uninstall-skill:" .. s.name },
 					}))
 				end
 			end

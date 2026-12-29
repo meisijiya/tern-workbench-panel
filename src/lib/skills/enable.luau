@@ -5,7 +5,7 @@
 local M = {}
 
 export type Status = "absent" | "enabled" | "stale" | "conflict" | "unknown"
-export type PlanAction = "create" | "replace" | "remove" | "blocked" | "noop"
+export type PlanAction = "create" | "replace" | "remove" | "blocked" | "noop" | "takeover" | "uninstall"
 
 export type KV = {
 	enabled: { [string]: boolean },
@@ -22,7 +22,6 @@ export type StatusInput = {
 	source: string,
 	exists: boolean,
 	linkTarget: string?,
-	linkKind: string?,
 	registered: string?,
 	probeOk: boolean?,
 }
@@ -45,6 +44,16 @@ local LABELS: { [string]: string } = {
 --- 状态文案（界面统一用这一份）。
 function M.statusLabel(status: string): string
 	return LABELS[status] or LABELS.unknown
+end
+
+--- 状态色调（界面统一用这一份）。
+function M.statusTone(status: string): string
+	if status == "enabled" then
+		return "success"
+	elseif status == "conflict" or status == "unknown" or status == "stale" then
+		return "warning"
+	end
+	return "muted"
 end
 
 --- 路径规范化：统一正斜杠；Windows 去掉 \\?\ 前缀并忽略大小写；去掉末尾斜杠。
@@ -165,15 +174,33 @@ function M.parseKV(raw: any): KV
 	return out
 end
 
+--- 合并主目录状态与其它 omp 用户技能目录占用：其它目录有副本时视为 conflict，unknown 保持。
+function M.combineStatus(primary: string, altOccupied: boolean): string
+	if primary == "unknown" then
+		return "unknown"
+	end
+	if altOccupied then
+		return "conflict"
+	end
+	return primary
+end
+
 --- 计划函数：enable 返回 create/replace/noop/blocked；disable 返回 remove/noop/blocked。
---- conflict 与 unknown 永远 blocked：启用不覆盖，停用不删除。
-function M.plan(names: { string }, statuses: { [string]: string }, wantEnable: boolean): { PlanItem }
+--- 默认 conflict 与 unknown 永远 blocked；allowConflict=true 时 conflict 变为 takeover/uninstall。
+function M.plan(names: { string }, statuses: { [string]: string }, wantEnable: boolean, allowConflict: boolean?): { PlanItem }
 	local out: { PlanItem } = {}
+	local takeover = allowConflict == true
 	for _, name in ipairs(names) do
 		local status = statuses[name] or "unknown"
 		local action: PlanAction
-		if status == "conflict" or status == "unknown" then
+		if status == "unknown" then
 			action = "blocked"
+		elseif status == "conflict" then
+			if takeover then
+				action = if wantEnable then "takeover" else "uninstall"
+			else
+				action = "blocked"
+			end
 		elseif wantEnable then
 			if status == "absent" then
 				action = "create"

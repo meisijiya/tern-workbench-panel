@@ -27,6 +27,7 @@ except ImportError:
 ALLOWED_FRONTMATTER_KEYS = {
     "name",
     "description",
+    "disable-model-invocation",
     "license",
     "allowed-tools",
     "metadata",
@@ -1058,6 +1059,16 @@ def audit_skill(
             "SKILL.md",
         )
 
+    invocation = frontmatter.get("disable-model-invocation", "false").strip().lower()
+    if invocation not in {"true", "false"}:
+        report.add(
+            "error",
+            "frontmatter.invocation-invalid",
+            "disable-model-invocation 必须为 true 或 false",
+            "SKILL.md",
+        )
+    user_invoked = invocation == "true"
+
     if not description:
         report.add("error", "frontmatter.description-missing", "缺少 description", "SKILL.md")
     else:
@@ -1072,10 +1083,15 @@ def audit_skill(
             cjk_count = sum(1 for ch in description if "\u4e00" <= ch <= "\u9fff")
             soft_limit = 180 if cjk_count >= len(description) * 0.3 else 320
             if len(description) > soft_limit:
+                detail = (
+                    "它面向人类，只保留一句摘要，不写触发词列表"
+                    if user_invoked
+                    else "它每轮都会常驻系统上下文，只保留核心能力、触发信号与排除边界，不写实现步骤或修饰语"
+                )
                 report.add(
                     "warning",
                     "frontmatter.description-verbose",
-                    f"description 共 {len(description)} 个字符，超过推荐上限 {soft_limit}；它每轮都会常驻系统上下文，只保留核心能力、触发信号与排除边界，不写实现步骤或修饰语",
+                    f"description 共 {len(description)} 个字符，超过推荐上限 {soft_limit}；{detail}",
                     "SKILL.md",
                 )
         if "<" in description or ">" in description:
@@ -1085,21 +1101,38 @@ def audit_skill(
                 "description 不能包含尖括号",
                 "SKILL.md",
             )
-        lowered = description.lower()
-        if not any(marker in lowered for marker in ("使用", "触发", "当用户", "use when", "when the user", "whenever")):
-            report.add(
-                "warning",
-                "trigger.positive-boundary",
-                "description 没有清楚说明何时触发",
-                "SKILL.md",
-            )
-        if not any(marker in lowered for marker in ("不要", "不用于", "仅在", "仅当", "do not", "not for", "only when")):
-            report.add(
-                "warning",
-                "trigger.negative-boundary",
-                "description 没有清楚说明相似场景何时不要触发",
-                "SKILL.md",
-            )
+        if not user_invoked:
+            lowered = description.lower()
+            if not any(marker in lowered for marker in ("使用", "触发", "当用户", "use when", "when the user", "whenever")):
+                report.add(
+                    "warning",
+                    "trigger.positive-boundary",
+                    "description 没有清楚说明何时触发",
+                    "SKILL.md",
+                )
+            if not any(marker in lowered for marker in ("不要", "不用于", "仅在", "仅当", "do not", "not for", "only when")):
+                report.add(
+                    "warning",
+                    "trigger.negative-boundary",
+                    "description 没有清楚说明相似场景何时不要触发",
+                    "SKILL.md",
+                )
+        else:
+            lowered = description.lower()
+            if any(marker in lowered for marker in ("使用", "触发", "当用户", "use when", "when the user", "whenever")):
+                report.add(
+                    "warning",
+                    "description.user-invoked-trigger",
+                    "user-invoked 的 description 仅供人类阅读，写一句摘要，不保留触发词列表",
+                    "SKILL.md",
+                )
+            if any(marker in lowered for marker in ("不要", "不用于", "仅在", "仅当", "do not", "not for", "only when")):
+                report.add(
+                    "warning",
+                    "description.user-invoked-boundary",
+                    "user-invoked 的 description 不需要排除边界，改写为一句摘要",
+                    "SKILL.md",
+                )
 
     if re.search(r"\bTODO\b|__SKILL_[A-Z_]+__", raw):
         report.add(

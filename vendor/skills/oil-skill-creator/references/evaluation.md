@@ -51,8 +51,8 @@
 每轮固定一个模型和一个实际执行者。在目标 Skill 目录中运行：
 
 ```text
-<python> <oil-skill-creator>/scripts/prepare_evaluation.py . --mode create --iteration 1 --model <模型> --executor <隔离执行者>
-<python> <oil-skill-creator>/scripts/prepare_evaluation.py . --mode improve --iteration 1 --model <模型> --executor <隔离执行者>
+<python> "$SKILL_DIR"/scripts/prepare_evaluation.py . --mode create --iteration 1 --model <模型> --executor <隔离执行者>
+<python> "$SKILL_DIR"/scripts/prepare_evaluation.py . --mode improve --iteration 1 --model <模型> --executor <隔离执行者>
 ```
 
 create 模式至少需要 3 条评估。目录还只有 `evals/evals.json` 时增加 `--allow-missing-skill`，从 eval 集的 `skill_name` 确定目标名称；候选完成后沿用同一计划，不重新创建 iteration。需要验证多个模型时，每个模型使用不同的 `iteration-N`，报告分别生成，不把不同模型的结果混合平均。
@@ -101,7 +101,7 @@ schema 2 的每个 `run-N/` 保存 `execution.json`，记录实际运行而不�
 }
 ```
 
-可用 `<python> <oil-skill-creator>/scripts/snapshot_skill.py <skill-path> --dry-run --json` 获取当前 Skill 的内容摘要，该命令不写入快照。评估前置时计划中的候选摘要为 null，实际运行后必须补齐；同一配置出现不同摘要时拒绝聚合。
+可用 `<python> "$SKILL_DIR"/scripts/snapshot_skill.py <skill-path> --dry-run --json` 获取当前 Skill 的内容摘要，该命令不写入快照。评估前置时计划中的候选摘要为 null，实际运行后必须补齐；同一配置出现不同摘要时拒绝聚合。
 
 每个 `run-N/` 还要保存 `timing.json`：
 
@@ -130,8 +130,8 @@ schema 2 的每个 `run-N/` 保存 `execution.json`，记录实际运行而不�
 所有运行完成后执行：
 
 ```text
-<python> <oil-skill-creator>/scripts/aggregate_evaluation.py <iteration-path>
-<python> <oil-skill-creator>/scripts/generate_review.py <iteration-path>
+<python> "$SKILL_DIR"/scripts/aggregate_evaluation.py <iteration-path>
+<python> "$SKILL_DIR"/scripts/generate_review.py <iteration-path>
 ```
 
 聚合程序生成 `benchmark.json` 和 `benchmark.md`。这些文件记录模型、执行者、Skill 摘要，以及通过率、耗时、Token 的平均值、波动和基线差异。schema 1 旧计划仍可聚合，但不能据此声称已验证模型。程序还会生成本地 `review.html` 评审页，但不会自动打开浏览器；页面可以导出 `feedback.json`。
@@ -152,7 +152,7 @@ schema 2 的每个 `run-N/` 保存 `execution.json`，记录实际运行而不�
 
 ## 触发评估
 
-description 优化必须区分静态检查和真实测量。准备 8–10 条应触发请求，以及 8–10 条容易混淆但不应触发的请求。交给用户确认后固定测试集，后续版本不能换题。
+触发评估只适用于 model-invoked Skill；user-invoked Skill 只由人类手动触发，没有自动触发指标。description 优化必须区分静态检查和真实测量。准备 8–10 条应触发请求，以及 8–10 条容易混淆但不应触发的请求。交给用户确认后固定测试集，后续版本不能换题。
 
 评分程序按 ID 将测试分为两组：60% 是训练集（`train`），用于修改 description；40% 是保留集（`holdout`），只在最终选择版本时使用。
 
@@ -184,7 +184,7 @@ description 优化必须区分静态检查和真实测量。准备 8–10 条应
 严格模式要求每条请求至少运行三次，并且运行次数必须是奇数。触发测试和保留集文件交给隔离执行者；Skill 作者只能看到训练报告：
 
 ```text
-<python> <oil-skill-creator>/scripts/score_triggers.py <eval-set> <candidate-results> --skill-path <current-skill> --phase train --strict --output <workspace>/trigger-train.json
+<python> "$SKILL_DIR"/scripts/score_triggers.py <eval-set> <candidate-results> --skill-path <current-skill> --phase train --strict --output <workspace>/trigger-train.json
 ```
 
 `train` 输出只包含训练集的汇总和用例，不包含保留集的 ID、结果或分组。程序同时检查结果中的 description 是否与对应的 `SKILL.md` 一致，并保存测试集和 description 的摘要。
@@ -194,8 +194,8 @@ description 优化必须区分静态检查和真实测量。准备 8–10 条应
 隔离执行者保存基线的 `select` 报告，在改写阶段不交给作者。候选版本定稿后，再运行最终选择：
 
 ```text
-<python> <oil-skill-creator>/scripts/score_triggers.py <eval-set> <baseline-results> --skill-path <baseline-skill> --phase select --strict --output <workspace>/trigger-baseline-select.json
-<python> <oil-skill-creator>/scripts/score_triggers.py <eval-set> <candidate-results> --skill-path <current-skill> --phase select --strict --baseline-report <workspace>/trigger-baseline-select.json --output <workspace>/trigger-candidate-select.json
+<python> "$SKILL_DIR"/scripts/score_triggers.py <eval-set> <baseline-results> --skill-path <baseline-skill> --phase select --strict --output <workspace>/trigger-baseline-select.json
+<python> "$SKILL_DIR"/scripts/score_triggers.py <eval-set> <candidate-results> --skill-path <current-skill> --phase select --strict --baseline-report <workspace>/trigger-baseline-select.json --output <workspace>/trigger-candidate-select.json
 ```
 
 报告只有同时满足以下条件，才标记 `recommended: true`：

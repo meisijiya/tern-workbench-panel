@@ -1,18 +1,20 @@
 ---
 name: pr-review-canvas
 disable-model-invocation: true
-description: Generate an interactive PR review walkthrough as an HTML page. Fetches PR data via gh API, categorizes files into core vs mechanical changes, adds reviewer annotations, and renders diffs with moved-code detection. Use when the user pastes a GitHub PR URL and asks for a review, walkthrough, or summary, or says "review this PR".
+description: Generate an interactive HTML walkthrough for reviewing a GitHub pull request.
 ---
 
 # PR Review Canvas
 
 Generate an interactive HTML review of a GitHub PR that reads like a peer walking you through what matters.
 
+`<python>` means Python 3 (`python3` on macOS/Linux, `py -3` on Windows). `<skill-dir>` means this skill's absolute directory.
+
 ## Workflow
 
 ### 1. Fetch PR data
 
-Run these `gh api` calls in parallel:
+Export `TMP_DIR="$(<python> -c 'import tempfile; print(tempfile.gettempdir())')"` and use it for all temp artifacts below. Run these `gh api` calls in parallel:
 
 ```bash
 gh api repos/{owner}/{repo}/pulls/{number} --jq '{title, body, user: .user.login, state, additions, deletions, changed_files, base: .base.ref, head: .head.ref}'
@@ -74,31 +76,6 @@ fetch(url):
 
 Read [styles.css](styles.css) and [renderer.js](renderer.js) from this skill directory. These give you a prebuilt dark-themed toolkit. Inject them into [template.html](template.html) verbatim.
 
-**CSS classes you can use:**
-
-| Class | Purpose |
-|-------|---------|
-| `.header`, `.header h1`, `.header-meta` | Page header |
-| `.pill.add`, `.pill.del`, `.pill.files` | Stat badges (+N, -N, N files) |
-| `.content` | Centered content wrapper (max 900px) |
-| `.summary` | Summary/TL;DR box |
-| `.section-title` | Section heading with bottom border |
-| `.ic` | Inline code reference (mono, blue, dark bg) |
-| `.file-card`, `.file-hdr`, `.file-body` | Collapsible file card (use `onclick="toggle(this)"` on `.file-hdr`) |
-| `.file-note` | Sticky reviewer annotation inside a file card |
-| `.bp-section`, `.bp-hdr`, `.bp-body` | Collapsed boilerplate card (use `onclick="toggleBP(this)"`) |
-| `.bp-note` | Note inside a boilerplate card |
-| `.verdict` | Review checklist box |
-
-**JS functions available:**
-
-| Function | Usage |
-|----------|-------|
-| `toggle(hdrElement)` | Toggle a `.file-body` open/closed |
-| `toggleBP(hdrElement)` | Toggle a `.bp-body` open/closed |
-| `renderDiff(target, diffInput)` | Render a unified diff. `target` can be a DOM element, string ID, or CSS selector. `diffInput` can be a raw patch string OR an array of lines -- both work. Automatically filters imports, collapses whitespace-only changes, detects moved code (blue/purple tint). |
-| `esc(string)` | HTML-escape a string |
-
 **Rendering diffs -- use `data-diff` attributes with auto-discovery.**
 Put `<div data-diff="KEY"></div>` placeholders in your body HTML wherever you want a diff rendered. The renderer finds them automatically after DOM load and fills them from the `<script id="pr-diffs-json" type="application/json">` element in `template.html`.
 
@@ -108,20 +85,22 @@ Put `<div data-diff="KEY"></div>` placeholders in your body HTML wherever you wa
 ```bash
 gh api repos/{owner}/{repo}/pulls/{number}/files --paginate \
   --jq '[.[] | {key: (.filename | gsub("[^a-zA-Z0-9]"; "_")), value: (.patch // "")}] | from_entries' \
-  > /tmp/pr-patches-{number}.json
+  > "$TMP_DIR"/pr-patches-{number}.json
 ```
 
 2. During assembly, use Python to safely inject the JSON into `template.html`:
 ```bash
-python3 <<'PY'
-import json
+<python> - <<'PY'
+import json, os
 from pathlib import Path
+tmp = Path(os.environ["TMP_DIR"])
+skill_dir = Path(os.environ["SKILL_DIR"])
 
-patches = json.loads(Path('/tmp/pr-patches-{number}.json').read_text())
-html = Path('/tmp/pr-review-{number}-body.html').read_text()
-css = Path('styles.css').read_text()
-js = Path('renderer.js').read_text()
-tmpl = Path('template.html').read_text()
+patches = json.loads((tmp / "pr-patches-{number}.json").read_text(encoding="utf-8"))
+html = (tmp / "pr-review-{number}-body.html").read_text(encoding="utf-8")
+css = (skill_dir / "styles.css").read_text(encoding="utf-8")
+js = (skill_dir / "renderer.js").read_text(encoding="utf-8")
+tmpl = (skill_dir / "template.html").read_text(encoding="utf-8")
 
 # Prevent literal </script> from terminating HTML script tags early.
 safe_json = json.dumps(patches).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
@@ -133,7 +112,7 @@ out = (
       .replace('{"__PR_DIFFS_PLACEHOLDER__":true}', safe_json)
 )
 
-Path('/tmp/pr-review-{number}.html').write_text(out)
+(tmp / "pr-review-{number}.html").write_text(out, encoding="utf-8")
 PY
 ```
 
@@ -150,16 +129,16 @@ Since renderer.js loads in `<head>`, you can also call `renderDiff(target, lines
 
 ### 4. Assemble and serve
 
-1. Write your body HTML (everything that goes inside `<body>`) to `/tmp/pr-review-{number}-body.html`
-2. Save patches to `/tmp/pr-patches-{number}.json` using the `jq` command from step 3 above
-3. Run the Python assembly script from step 3 above (reads styles.css, renderer.js, template.html from this skill directory, injects body + patches safely, writes final HTML)
+1. Write your body HTML (everything that goes inside `<body>`) to `"$TMP_DIR"/pr-review-{number}-body.html`
+2. Save patches to `"$TMP_DIR"/pr-patches-{number}.json` using the `jq` command from step 3 above
+3. Export `TMP_DIR` and `SKILL_DIR` (the absolute path of this skill directory), then run the Python assembly script from step 3 above (reads `styles.css`, `renderer.js`, `template.html` from `SKILL_DIR`, injects body + patches safely, writes final HTML)
 4. Start a local server on a fixed port:
    ```bash
-   cd /tmp && python3 -m http.server 8432 --bind 127.0.0.1
+   cd "$TMP_DIR" && <python> -m http.server 8432 --bind 127.0.0.1
    ```
    Run this backgrounded, then navigate the in-app browser to `http://127.0.0.1:8432/pr-review-{number}.html`.
 
-   **Why a fixed port and `cd /tmp`:** Background shells have no TTY, so Python buffers its startup message ("Serving HTTP on...") indefinitely — using port 0 means you can never read which port was chosen. And `--directory /tmp` works but `cd /tmp` is more robust across Python versions. If port 8432 is taken, try 8433, 8434, etc.
+   **Why a fixed port and `cd`:** Background shells have no TTY, so Python buffers its startup message ("Serving HTTP on...") indefinitely — using port 0 means you can never read which port was chosen. Using `cd "$TMP_DIR"` works across Python versions. If port 8432 is taken, try 8433, 8434, etc.
 
 ### Diff features (handled automatically by renderer.js)
 

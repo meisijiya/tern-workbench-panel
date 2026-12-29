@@ -31,6 +31,17 @@ SWARM = "- 用 swarm 派发探索子 Agent。\n- 每个 Worker 用 `gemini-4-hyd
 
 
 class PreferencesTest(unittest.TestCase):
+    def test_help_describes_oil_explore_only(self) -> None:
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("oil-explore 的个人偏好", proc.stdout)
+        self.assertNotIn("oil-dev 系列", proc.stdout)
+
     def test_get_without_file_reports_unconfigured_and_creates_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "prefs"
@@ -83,8 +94,9 @@ class PreferencesTest(unittest.TestCase):
             self.assertIn("```text\n### codex\n不是标题\n```", agy["host_text"])
             _, codex = run_cli(home, "get", "oil-explore", "--host", "codex")
             self.assertEqual(codex["host_text"], "- 用默认子 Agent。")
-            _, plan = run_cli(home, "get", "oil-plan", "--host", "codex")
-            self.assertEqual(plan["shared"], "- 方案写短一点。")
+            code_plan, plan = run_cli(home, "get", "oil-plan", "--host", "codex")
+            self.assertEqual(code_plan, 2)
+            self.assertEqual(plan["status"], "ERROR")
 
     def test_set_and_unset_leave_other_content_alone(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -129,7 +141,7 @@ class PreferencesTest(unittest.TestCase):
             _, shown = run_cli(None, "show", env_home=env_home)
             self.assertTrue(shown["exists"])
             self.assertIn("gemini-4-hydrogen-low", shown["content"])
-            self.assertIn("oil-explore", shown["skills"])
+            self.assertEqual(shown["skills"], ["oil-explore"])
 
 
 if __name__ == "__main__":

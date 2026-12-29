@@ -1,6 +1,6 @@
 ---
 name: oil-skill-creator
-description: 创建、评审、整改、发布与商业化规划 Agent Skill。当用户想新建 Skill、审校或修复现有 Skill 质量与触发边界，或规划收费交付与更新机制时使用；不要用于执行目标 Skill 本身的业务任务，也不要因普通编码、设计或写作请求触发。
+description: "创建、评审、整改、发布与商业化规划 Agent Skill。新建 Skill、审校质量与触发边界或规划收费交付时使用；不用于目标 Skill 的业务任务、普通编码或设计请求。内容写作与渐进披露协同 `writing-for-agents`。"
 license: MIT
 compatibility: 核心脚本只使用 Python 3 标准库；可选凭据输入页需要 Node.js 22.18+ 和系统凭据服务，已验证 macOS，Windows 与 Linux 待实机验证；独立效果评估需要隔离执行能力。
 metadata:
@@ -33,7 +33,7 @@ Review 只读：不修改文件、不创建快照、不打包。用户看完报�
 - 隔离执行者运行触发测试和效果对照。它不继承作者的工作上下文，只拿到本次请求和指定 Skill，通常是子 Agent。
 - 人判断审美、文案和整体体验。
 
-下文的 `<python>` 指已确认版本不低于 3.10 的 Python 解释器：macOS 和 Linux 通常是 `python3`，Windows 通常是 `py -3`。不要假设 `python` 命令一定存在。
+下文的 `<python>` 指已确认版本不低于 3.10 的 Python 解释器：macOS 和 Linux 通常是 `python3`，Windows 通常是 `py -3`。不要假设 `python` 命令一定存在。`SKILL_DIR` 指当前 Skill 的绝对目录。
 
 ## 创建路径
 
@@ -42,7 +42,7 @@ Review 只读：不修改文件、不创建快照、不打包。用户看完报�
 需要脚手架时先预览最小骨架，确认后去掉 `--dry-run` 再运行一次；骨架只确定目录和元数据，不先写长说明：
 
 ```text
-<python> <oil-skill-creator>/scripts/scaffold_skill.py <skill-name> --output-root <目录> --description <描述> --public --dry-run
+<python> "$SKILL_DIR"/scripts/scaffold_skill.py <skill-name> --output-root <目录> --description <描述> --public --dry-run
 ```
 
 只用 `--components` 添加当前确实需要的目录，例如 `--components scripts,tests`，不为示例完整而创建空资源。需要版本号时加 `--version 0.1.0`。
@@ -50,7 +50,7 @@ Review 只读：不修改文件、不创建快照、不打包。用户看完报�
 再读 [评估规范](references/evaluation.md)，准备至少 3 条真实评估并固定模型和执行者，先运行 `without_skill` 基线，再开始大量编写：
 
 ```text
-<python> <oil-skill-creator>/scripts/prepare_evaluation.py <skill-path> --mode create --iteration 1 --model <模型> --executor <隔离执行者> --allow-missing-skill
+<python> "$SKILL_DIR"/scripts/prepare_evaluation.py <skill-path> --mode create --iteration 1 --model <模型> --executor <隔离执行者> --allow-missing-skill
 ```
 
 `--allow-missing-skill` 只在目录还只有 evals 时使用；已有最小骨架可省略。基线完成后按“设计和编写”实现最小候选，沿用同一 `run_plan.json` 运行 `with_skill`，聚合并检查结果，再运行程序校验。
@@ -63,7 +63,7 @@ Review 只读：不修改文件、不创建快照、不打包。用户看完报�
 - 校验器只确认结构问题。Skill 是否有用、流程是否合理、兼容性是否属实，要另外检查。
 - 按 P0、P1、P2 报告。Review 交付报告后停止。
 
-整改第一次编辑前判断是否需要旧版快照：要让隔离执行者运行旧版做前后对照、用户要求保留独立基线，或旧版无法从 Git 等可靠来源恢复时，运行 `<python> <oil-skill-creator>/scripts/snapshot_skill.py <skill-path>`；其他整改不建快照，直接局部修改并复验。
+整改第一次编辑前判断是否需要旧版快照：要让隔离执行者运行旧版做前后对照、用户要求保留独立基线，或旧版无法从 Git 等可靠来源恢复时，运行 `<python> "$SKILL_DIR"/scripts/snapshot_skill.py <skill-path>`；其他整改不建快照，直接局部修改并复验。
 
 ## 商业化路径
 
@@ -73,7 +73,8 @@ Review 只读：不修改文件、不创建快照、不打包。用户看完报�
 
 核心规则：
 
-- 触发信息只放在 frontmatter `description`，把它当作常驻路由器精简编写：用 2–3 句写清做什么与产出、何时触发、何时不触发及邻近分工（中文建议 ≤ 160 字、英文建议 ≤ 300 字符）；不写实现方法论、营销修饰词、技术参数或双语重复说明书，正文不重复触发规则，详见 [信息架构](references/information-architecture.md)。
+- 先确定调用方式：需要 Agent 自主发现或被其他 Skill 触达时使用 model-invoked，`description` 作为常驻路由器，用 2–3 句写清做什么与产出、何时触发、何时不触发及邻近分工（中文建议 ≤ 160 字、英文建议 ≤ 300 字符）；只由人类手动触发时设置 `disable-model-invocation: true`，`description` 仅供人类阅读，写一句摘要，不保留触发词列表或排除边界（零上下文负载）。不写实现方法论、营销修饰词、技术参数或双语重复说明书，正文不重复触发规则，详见 [信息架构](references/information-architecture.md)。
+- 写作风格与渐进披露协同 `writing-for-agents`；本技能负责 Skill 结构、触发边界评审、校验与交付流程。
 - 默认宿主中立：正式指令、参考资料、README、目录名和示例使用“Agent、宿主、能力、隔离执行者”等通用名称。确实依赖某个宿主时，专用适配器与通用流程分开，并在兼容性中写明。
 - 登录、密钥、系统安装、覆盖、删除和外部写入先获得授权。密钥值不进 JSON、Skill 文件、日志或 Agent 上下文。
 - 重复运行初始化或迁移不能破坏已有配置或产生重复结果。失败时保留可用的中间产物，说明停在哪一步、怎么恢复、还有哪些必做步骤没执行。
@@ -98,10 +99,10 @@ Review 只读：不修改文件、不创建快照、不打包。用户看完报�
 
 ## 程序校验
 
-开发过程中运行 `<python> <oil-skill-creator>/scripts/validate_skill.py <skill-path>`。公开发布或整改完成前加上严格选项：
+开发过程中运行 `<python> "$SKILL_DIR"/scripts/validate_skill.py <skill-path>`。公开发布或整改完成前加上严格选项：
 
 ```text
-<python> <oil-skill-creator>/scripts/validate_skill.py <skill-path> --public --strict --weak-model --universal
+<python> "$SKILL_DIR"/scripts/validate_skill.py <skill-path> --public --strict --weak-model --universal
 ```
 
 `--weak-model` 使用更严格的结构限制，`--universal` 检查是否写死了宿主品牌或专属路径；只有产品明确依赖某个宿主时才省略 `--universal`，并在兼容性中说明原因。校验通过只说明程序能确认的问题没有出现，不说明 Skill 有用。

@@ -74,6 +74,15 @@ M.GROUPS = {
 	},
 } :: { Group }
 
+function M.labelFor(id: string): string
+	for _, group in ipairs(M.GROUPS) do
+		if group.id == id then
+			return group.label
+		end
+	end
+	return id
+end
+
 function M.summaryFor(name: string): string?
 	for _, group in ipairs(M.GROUPS) do
 		if group.summaries then

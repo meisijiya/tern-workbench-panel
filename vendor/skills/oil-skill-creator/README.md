@@ -164,7 +164,7 @@ schema 2 的每次运行还要在对应 `run-N/` 保存 `execution.json`，记�
 
 测试覆盖文件保护、快照、基础结构、资源链接、敏感信息、宿主中立、内容重复、弱模型结构、效果评估、触发测试、版本管理和可重复打包。
 
-凭据输入页另有多 key 存储隔离、并发页面会话和多变量注入测试。[跨平台工作流](.github/workflows/credential-ui.yml) 在推送、PR 或手动触发时测试三种桌面系统与两个 Node.js 版本，使用随机假凭据验证真实系统后端。工作流配置完成不等于三端已经通过，需要以实际运行记录为准。
+凭据输入页另有多 key 存储隔离、并发页面会话和多变量注入测试。[跨平台工作流](https://github.com/oil-oil/oil-skill-creator/blob/445f902716feedac666ff9623ae3240090d4d0fe/.github/workflows/credential-ui.yml) 在推送、PR 或手动触发时测试三种桌面系统与两个 Node.js 版本，使用随机假凭据验证真实系统后端。工作流配置完成不等于三端已经通过，需要以实际运行记录为准。
 
 需要继续设计 GitHub 首页时，可以使用 [beautify-github-readme](https://github.com/oil-oil/beautify-github-readme) 调整阅读顺序或制作视觉资源；它不是安装或运行依赖。
 

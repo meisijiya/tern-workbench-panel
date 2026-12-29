@@ -1,6 +1,6 @@
 ---
 name: oil-govern
-description: "长期项目治理：精简 AI 规范与无用项目内 Skill、测试分层与构建提速、防退化静态检查、Worktree 与分支看板。清理无用 Skill、拆慢测、查缓存或看分支时使用；不用于方案（`grilling` / `to-spec`）、重构（`oil-refactor`）、审查（`code-review`）或排错（`diagnosing-bugs`）。"
+description: "精简 AI 规范与无用 Skill、测试分层与构建提速、防退化检查、分支看板。清理 Skill、拆慢测、查缓存或看分支时使用；不用于方案（`grilling`/`to-spec`）、重构（`oil-refactor`）、审查（`code-review`）与排错（`diagnosing-bugs`）。"
 license: MIT
 compatibility: "脚本仅依赖 Python 3.10+ 标准库与 Git；已在 macOS 验证，Linux 与 Windows 待实机验证。"
 metadata:

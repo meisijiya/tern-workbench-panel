@@ -2,26 +2,16 @@
 
 ## 决定
 
-- 22 个适配技能（18 个来自 `cursor/plugins` 的 pstack 与 cursor-team-kit，4 个来自 oil 系列）随插件放在 `vendor/skills/<name>/`，`vendor/upstreams.json` 记录固定上游 repo、路径、ref、baseCommit、许可与 licensePath；每个技能目录带一份 MIT `LICENSE`。
-- 运行时以 `vendor/skills/` 为唯一权威。技能面板始终展示这 22 个技能，但默认不启用；运行时读 vendor manifest 与本地文件，不读取用户本机副本，也不回退本机副本。
-- 启用是用户显式动作：把 `~/.omp/agent/skills/<name>` 设为指向 `vendor/skills/<name>` 的技能链接（Windows junction / POSIX symlink）。停用只删除经类型与目标二次验证的托管链接；真实目录、文件、断链与指向他处的链接一律视为同名冲突，不覆盖、不删除、不自动清理用户副本。
-- 插件加载、升级与刷新都不联网、不自动更新、不自动重连或创建链接。`scripts/sync_skills.py` 只供维护者更新 `vendor/` 副本：`--check` 离线校验，`--sync` 解析 ref、浅取上游并做三方合并；冲突时写 `pendingCommit` 并在 `--check` 与再次 `--sync` 中要求先消除冲突标记。
+- 22 个适配技能（18 个来自 `cursor/plugins` 的 pstack 与 cursor-team-kit，4 个来自 oil 系列）随插件放在 `vendor/skills/<name>/`，`vendor/upstreams.json` 记录固定上游 repo、路径、ref、baseCommit、`source` 源链接、许可与 licensePath；每个技能目录带一份 MIT `LICENSE`。
+- 运行时以 `vendor/skills/` 为唯一权威。技能面板展示 manifest 中可用的内置技能（SKILL.md 缺失、无效或与 Matt 同名时告警并跳过），默认不启用；运行时读 vendor manifest 与本地文件，不读取用户本机副本，也不回退本机副本。
+- 启用是用户显式动作：把 `~/.omp/agent/skills/<name>` 设为指向 `vendor/skills/<name>` 的技能链接（Windows junction / POSIX symlink）。停用只删除经类型与目标二次验证的托管链接；真实目录、文件、断链与指向他处的链接一律视为同名冲突，不自动覆盖或删除。状态探测同时覆盖其它 omp 用户级技能目录 `~/.agents/skills`、`~/.claude/skills`，任一路径存在同名副本即判冲突。冲突由用户显式处理：「卸载已安装」删除冲突副本（真实目录递归删除，链接只删链接本身），「卸载并启用」接管后创建托管链接；组级提供「接管冲突并启用」与「卸载冲突副本」。
+- 插件加载、升级与刷新都不联网、不自动更新、不自动重连或创建链接。`scripts/sync_skills.py` 只供维护者更新 `vendor/` 副本：`--check` 离线校验，`--sync` 解析 ref、浅取上游并做三方合并；冲突时写 `pendingCommit`，二进制冲突同时记录 `pendingConflicts`（路径与未解决文件哈希），再次 `--sync` 要求先消除冲突标记或替换未解决的二进制文件。
 - 4 个单技能包（`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）继续只探测本机安装，不进入 vendor。
-- 配置边界：目标仓库 `AGENTS.md` 中标题含 `oil-dev` 的小节只服务 oil 系列自带脚本（`oil-explore` 的 `repo_map.py`、`oil-refactor` 的 `refactor_check.py`、`oil-govern` 的 `audit_repo.py`）；Matt 技能仍用 `docs/agents/`、`GLOSSARY.md`、`docs/adr/`。`~/.oil-dev/preferences.md` 只由 `oil-explore` 读取，不是整个 oil 系列共用；两套配置并存、不互抄；`oil-skill-creator` 不读这两套配置。
+- 配置边界：Matt 负责项目级规范、issue tracker、分诊标签与领域文档（`docs/agents/`、`GLOSSARY.md`、`docs/adr/`）；`AGENTS.md`（没有时回退 `CLAUDE.md`）的 `oil-dev` 小节与 `~/.oil-dev/preferences.md` 只服务 oil 系列自带脚本（后者只由 `oil-explore` 读取）；两套配置并存、不互抄，读取方清单见 README。
 
 ## 收录与重叠结论
 
-全部 22 个技能保留，不新增收录：
-
-| 技能 | 结论与理由 |
-| --- | --- |
-| `thermo-nuclear-code-quality-review` | 保留。手动触发的严格结构维护性审计，可与 `code-review`（规范+规格双轴）和 `oil-refactor`（实际做等价重构）串联，不替代二者。 |
-| `pr-review-canvas` | 保留。产出可交互 HTML PR 走查页，不是 `code-review` 的结论也不是 `get-pr-comments` 的意见清单。 |
-| `make-pr-easy-to-review` | 保留。整理历史、PR 描述与审阅入口，发生在评审前，不是 `pr` 的创建动作或 `code-review`。 |
-| `deslop` / `unslop` | 均保留：前者清代码 diff 的 AI 痕迹，后者清文章 AI 腔。 |
-| `fix-ci` / `loop-on-ci` | 均保留：前者定位并修复失败检查，后者持续盯 PR 检查到通过。 |
-
-未收录技能引用已映射到已收录或已安装技能：`oil-research` → `research`，`oil-plan` → `grilling` + `to-spec`（收尾合入衔接 `pr`），`oil-bug-fix` → `diagnosing-bugs`，`oil-code-review` → `code-review`，`arena` 去掉技能名改写成多模型合并回答，`blast-radius` 只保留 `why`。
+全部 22 个技能保留，不新增收录；保留理由、重叠候选结论与未收录技能引用映射见 README「内置技能与技能包」一节。
 
 ## 理由
 

@@ -14,7 +14,7 @@
 2. 预览组件安装：
 
 ```text
-<python> <oil-skill-creator>/scripts/install_credential_ui.py <skill-path> --id sample-skill --label "服务 API Key" --credential sample-skill/service/default --dry-run
+<python> "$SKILL_DIR"/scripts/install_credential_ui.py <skill-path> --id sample-skill --label "服务 API Key" --credential sample-skill/service/default --dry-run
 ```
 
 3. 确认后去掉 --dry-run 安装。产物位于目标 Skill 的 scripts/credential-ui，可独立分发；脚本不修改目标 SKILL.md，不接触密钥、不安装系统软件。

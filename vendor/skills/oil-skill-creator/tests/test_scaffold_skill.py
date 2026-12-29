@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.scaffold_skill import create_skill
+from scripts.scaffold_skill import build_parser, create_skill
 
 
 class ScaffoldSkillTests(unittest.TestCase):
@@ -70,6 +70,23 @@ class ScaffoldSkillTests(unittest.TestCase):
                     "existing-skill",
                     "当用户需要时使用；普通任务不要触发。",
                 )
+
+    def test_user_invoked_creates_human_facing_frontmatter(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target, _ = create_skill(
+                temporary,
+                "manual-skill",
+                "解释手工流程。",
+                user_invoked=True,
+            )
+            text = (target / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("disable-model-invocation: true\n", text)
+
+    def test_cli_exposes_disable_model_invocation(self) -> None:
+        args = build_parser().parse_args(
+            ["manual-skill", "--output-root", ".", "--disable-model-invocation"]
+        )
+        self.assertTrue(args.disable_model_invocation)
 
     def test_rejects_invalid_name(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

@@ -31,7 +31,7 @@ _parse_color_moved_counts = _diff.parse_color_moved_counts
 CONTRACT_VERSION = 1
 
 
-# ---- 项目开发约定（oil-dev）解析：四个脚本各带一份逐字相同的副本，由仓库级测试校验 ----
+# ---- 项目开发约定（oil-dev）解析：三个脚本各带一份逐字相同的副本，由仓库级测试校验 ----
 DEV_PROFILE_FILES = ("AGENTS.md", "CLAUDE.md")
 DEV_PROFILE_KEYS = {
     "静态": "static_check",

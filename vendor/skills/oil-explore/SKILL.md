@@ -23,7 +23,7 @@ metadata:
 
 | 档位 | 适用场景 | 执行方式 | 默认停止点 |
 | --- | --- | --- | --- |
-| `quick` | 熟悉仓库查单个符号、配置项、报错位置（≤3 个已知文件） | 直接检索目标关键词并局部读 1–3 处代码片段（无需跑脚本、无需子 Agent）；读满 5 个文件仍未理清则立刻升级 | 给出精确 `file:line` 结论后停止 |
+| `quick` | 熟悉仓库查单个符号、配置项、报错位置（≤3 个已知文件） | 直接检索目标关键词并局部读 1–3 处代码片段（无需跑脚本、无需子 Agent） | 给出精确 `file:line` 结论后停止 |
 | `medium` | 熟悉大仓库中梳理单个复杂模块的入口、状态流转与可复用组件（预计读 ≥6 个文件或跨 ≥2 个目录） | 读取 `AGENTS.md` / `DESIGN.md` 约束 → 读 `PREFS`：偏好有轻量探索器或跨目录时派 1–2 路只读探索，否则局部精读核心文件 | 输出模块调用链、可复用基建与局部快测命令 |
 | `thorough` | 初入陌生大仓库、跨多子系统改造/重构或复杂跨模块排障前摸底 | 先跑 `REPO_MAP` 看全局结构 → 读 `PREFS` 按独立子系统边界派 2–3 路轻量只读子 Agent 并行探索 | 汇总结构化探索简报，准备交接方案或排障阶段 |
 
@@ -41,9 +41,9 @@ REPO_MAP --workspace "<项目路径>"
 
 ### 2. 按真实模块边界只读深挖
 
-- **`quick` 档**：直接用宿主检索工具定位相关文件，每次按行号读取 40–100 行确认真实调用关系，顺手查看同模块或公共目录下的可复用组件与辅助函数；若主线程已连续读取 ≥5 个项目文件仍未理清全局，立即止损升级到下方并行探索。
+- **`quick` 档**：直接用宿主检索工具定位相关文件，每次按行号读取 40–100 行确认真实调用关系，顺手查看同模块或公共目录下的可复用组件与辅助函数；主线程读取超过阈值时，按核心规则立即升级到下方并行探索。
 - **`medium` / `thorough` 档**：`thorough` 档及跨多目录或预计读取 ≥6 个文件的 `medium` 档，先阅读 [并行只读探索切片指南](references/parallel-exploration.md)，**按互不重叠的子系统目录划分切片**（不要把强耦合在同一批文件里的视图与状态硬拆给多个子 Agent 重复读取）：
-  - 若当前环境支持原生子 Agent 或本机偏好探索器：先运行 `PREFS get oil-explore --host <宿主>` 读取[个人偏好](#个人偏好)。`shared` 对所有宿主生效，`host_text` 只对当前宿主生效，两者冲突时以 `host_text` 为准。偏好写了派发机制、档位分工、模型、数量或回收方式就照着做；没写到的部分按默认：`medium` 跨目录时派 1–2 路（单目录紧耦合则主 Agent 局部精读），`thorough` 启动 2–3 路轻量快速模型只读子 Agent（慢模型或高思考档位下不超过 2–3 路）。命令失败或没有设置时按默认继续，不为此打断用户。
+  - 若当前环境支持原生子 Agent 或本机偏好探索器：先运行 `PREFS get oil-explore --host <宿主>` 读取[个人偏好](#个人偏好)。`shared` 对所有宿主生效，`host_text` 只对当前宿主生效，两者冲突时以 `host_text` 为准。偏好写了派发机制、档位分工、模型、数量或回收方式就照着做；没写到的部分按默认：`medium` 跨目录时派 1–2 路（单目录紧耦合则主 Agent 局部精读），`thorough` 启动 2–3 路轻量快速模型只读子 Agent（慢模型或高思考档位下压回 `medium` 1 路、`thorough` 2 路）。命令失败或没有设置时按默认继续，不为此打断用户。
   - **四条调度纪律**：① 每路限 8–12 次检索/读文件步数，触顶立即返回已确认的 `file:line` 结论与剩余缺口；② 边收边读，多数完成后若单路明显卡住，直接中止该路继续汇总并标出缺口；③ 发现跨切片关键缺口时，最多跑 1 轮定向补探；④ 细则见 [并行只读探索切片指南](references/parallel-exploration.md)。
   - 若当前环境不支持子 Agent：主 Agent 按子系统顺序逐块做局部行号读取，每读完一块记下 `file:line` 摘要再看下一块。
 
@@ -57,7 +57,7 @@ REPO_MAP --workspace "<项目路径>"
 
 ## 个人偏好
 
-`~/.oil-dev/preferences.md` 是 `oil-explore` 的本机偏好，其他 oil 技能不读（环境变量 `OIL_DEV_HOME` 可以改目录），用自然语言写：每个 Skill 一节（如 `## oil-explore`），紧跟在 Skill 标题下的文字对所有宿主生效，`### 宿主名` 下面的文字只对该宿主生效。它只放跟用户本人有关的设置；团队共享的约定写在仓库 `AGENTS.md` 的 `oil-dev` 小节，该小节只服务 oil 系列自带脚本（`oil-explore` 的 `repo_map.py`、`oil-refactor` 的 `refactor_check.py`、`oil-govern` 的 `audit_repo.py`）；Matt 技能仍用 `docs/agents/`、`GLOSSARY.md`、`docs/adr/`。`oil-skill-creator` 不读这两套配置。
+`~/.oil-dev/preferences.md` 是 `oil-explore` 的本机偏好，其他 oil 技能不读（环境变量 `OIL_DEV_HOME` 可以改目录），用自然语言写：只有 `## oil-explore` 一节，文件中其他小节原样保留；紧跟在 Skill 标题下的文字对所有宿主生效，`### 宿主名` 下面的文字只对该宿主生效。它只放跟用户本人有关的设置；团队共享的约定写在仓库 `AGENTS.md`（没有时回退 `CLAUDE.md`）的 `oil-dev` 小节，该小节只服务 oil 系列自带脚本（`oil-explore` 的 `repo_map.py`、`oil-refactor` 的 `refactor_check.py`、`oil-govern` 的 `audit_repo.py`）；Matt 技能仍用 `docs/agents/`、`GLOSSARY.md`、`docs/adr/`。`oil-skill-creator` 不读这两套配置。
 
 `<宿主>` 是你当前运行在哪个 Agent 产品里，用小写连字符名称，例如 `claude-code`、`codex`、`antigravity`、`opencode`、`workbuddy`、`kimi-code`、`grok-build`、`deepseek-harness`、`gemini-cli`。
 
@@ -89,7 +89,7 @@ PREFS set oil-explore --host <宿主> --text "<合并后的完整文字>"
 | 下游意图 | 衔接动作 |
 | --- | --- |
 | 需同步查证仓外第三方库、竞品或一手外部资料 | 进入 `research` 做去水文外部调研 |
-| 基于探索事实制定开发方案 | 先用 `grilling` 问清取舍，再用 `to-spec` 落成规格；直接复用本次查清的 `file:line`、可复用组件与局部快测命令 |
+| 基于探索事实制定开发方案 | 先用 `grilling` 问清取舍，再提示用户运行 `/to-spec` 落成规格；直接复用本次查清的 `file:line`、可复用组件与局部快测命令 |
 | 发现大文件膨胀、核心对象分散到多文件强耦合或重复实现，需零行为变化拆分 | 转交 `oil-refactor` 规划安全重构小包 |
 | 发现常驻文档描述与当前代码目录明显脱节 | 进入 `oil-govern` 做文档与规范治理 |
 

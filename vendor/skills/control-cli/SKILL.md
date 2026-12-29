@@ -1,11 +1,11 @@
 ---
 name: control-cli
-description: Build or adapt a local harness to drive, inspect, and profile an interactive CLI or TUI without external services. Use for CLI UX checks, startup regressions, memory leaks, hangs, prompt flows, or terminal demos.
+description: "Build or adapt a local harness to drive, inspect, and profile an interactive CLI or TUI without external services. Use for CLI UX checks, startup regressions, memory leaks, hangs, prompt flows, or terminal demos. For root-cause diagnosis of an unexplained bug, use diagnosing-bugs."
 ---
 
 # Control CLI
 
-Use a repeatable local harness to exercise an interactive CLI instead of poking at it manually. First reuse the repo's own test/demo harness if it exists; otherwise assemble a temporary harness from standard local tools.
+Use a repeatable local harness to exercise an interactive CLI instead of poking at it manually. First reuse the repo's own test/demo harness if it exists; otherwise assemble a temporary harness from standard local tools. For root-cause diagnosis of an unexplained bug, start with `diagnosing-bugs`.
 
 ## What It Is Used For
 
@@ -55,7 +55,7 @@ Read the terminal output to find the inspector URL, then use Chrome DevTools-com
 
 ## Minimal PTY Harness
 
-Use a PTY script when you need deterministic waits in a repo that does not have tmux or a demo harness. Keep it temporary unless the user asks to add a reusable test.
+Use a PTY script when you need deterministic waits in a repo that does not have tmux or a demo harness. Keep it temporary unless the user asks to add a reusable test. This sample requires POSIX `pty`; on Windows use the repo harness, WSL, or a ConPTY/winpty helper.
 
 ```python
 import os
@@ -84,6 +84,16 @@ while time.time() < deadline:
     buffer += chunk
     if b"<ready text>" in buffer:
         os.write(master_fd, b"help\n")
+        buffer = b""
+        action_deadline = time.time() + 10
+        while time.time() < action_deadline:
+            ready, _, _ = select.select([master_fd], [], [], 0.25)
+            if not ready:
+                break
+            chunk = os.read(master_fd, 4096)
+            if not chunk:
+                break
+            buffer += chunk
         break
 
 print(buffer.decode(errors="replace"))
@@ -104,6 +114,6 @@ If the CLI needs richer terminal control, use `pty.fork()` or an existing PTY li
 
 - Prefer deterministic waits over sleeps. If you must sleep, explain why.
 - Do not send credentials or destructive commands into a controlled session.
-- Keep the harness in `/tmp` unless the repo already has a testing/demo harness.
+- Keep the harness in a temp directory outside the repo (`$TMPDIR` or `%TEMP%`) unless the repo already has a testing/demo harness.
 - Do not hard-code paths from another repository. Adapt commands to the current repo's scripts and runtime.
 - Clean up tmux sessions, temp dirs, inspector processes, and demo artifacts unless the user asks to keep them.

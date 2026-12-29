@@ -20,7 +20,7 @@ ALLOWED_COMPONENTS = {"scripts", "references", "assets", "tests", "evals"}
 SKILL_TEMPLATE = """---
 name: {name}
 description: {description}
-{version_metadata}---
+{disable_model_invocation}{version_metadata}---
 
 # {name}
 
@@ -59,7 +59,7 @@ __SUMMARY__
 
 ## 使用
 
-说明如何用自然语言触发，不复制 SKILL.md 的内部流程。
+说明用户应如何调用这个 Skill（自然语言或手动命令），以及有哪些常用入口。不要复制 SKILL.md 的内部执行细节。
 
 ## 兼容性与依赖
 
@@ -119,6 +119,7 @@ def create_skill(
     public: bool = False,
     dry_run: bool = False,
     version: str | None = None,
+    user_invoked: bool = False,
 ) -> tuple[Path, list[Path]]:
     if not NAME_RE.fullmatch(name) or len(name) > 64:
         raise ValueError("name 必须是 64 字符以内的 kebab-case")
@@ -146,6 +147,7 @@ def create_skill(
     skill_text = SKILL_TEMPLATE.format(
         name=name,
         description=_render_description(description.strip()),
+        disable_model_invocation=("disable-model-invocation: true\n" if user_invoked else ""),
         version_metadata=(f'metadata:\n  version: "{version}"\n' if version else ""),
     )
     (target / "SKILL.md").write_text(skill_text, encoding="utf-8", newline="\n")
@@ -177,8 +179,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-root", required=True, help="Skill 父目录")
     parser.add_argument(
         "--description",
-        default="TODO：说明做什么、何时触发，以及哪些相似任务不要触发。",
-        help="SKILL.md 顶部的触发说明",
+        default=None,
+        help="SKILL.md 顶部的说明；model-invoked 写触发说明，user-invoked 写人类摘要",
     )
     parser.add_argument(
         "--components",
@@ -191,6 +193,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="可选的初始 SemVer 版本；写入 metadata.version，例如 0.1.0",
     )
     parser.add_argument("--dry-run", action="store_true", help="只显示计划，不写入")
+    parser.add_argument(
+        "--disable-model-invocation",
+        action="store_true",
+        help="只允许用户手动调用；description 写成人类摘要",
+    )
     parser.add_argument("--json", action="store_true", dest="as_json", help="输出 JSON")
     return parser
 
@@ -202,11 +209,17 @@ def main(argv: list[str] | None = None) -> int:
         target, paths = create_skill(
             args.output_root,
             args.name,
-            args.description,
+            args.description
+            or (
+                "TODO：说明做什么，以及何时手动使用。"
+                if args.disable_model_invocation
+                else "TODO：说明做什么、何时触发，以及哪些相似任务不要触发。"
+            ),
             components=components,
             public=args.public,
             dry_run=args.dry_run,
             version=args.version,
+            user_invoked=args.disable_model_invocation,
         )
     except (ValueError, FileExistsError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

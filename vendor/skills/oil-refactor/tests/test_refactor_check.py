@@ -260,6 +260,32 @@ class RefactorCheckRegressionTest(unittest.TestCase):
             self.assertIn("import sys", human)
             self.assertIn("供人在彩色终端复核", human)
 
+    def test_diff_ignores_textconv_git_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_repo(root)
+            _git(root, "config", "diff.collapse.textconv", "head -n 1")
+            (root / ".gitattributes").write_text("payload.txt diff=collapse\n", encoding="utf-8")
+            (root / "payload.txt").write_text(
+                "header\n" + "\n".join(f"line{i}" for i in range(1, 4)) + "\n",
+                encoding="utf-8",
+            )
+            _git(root, "add", ".")
+            _git(root, "commit", "-m", "init")
+            _git(root, "checkout", "-b", "refactor/raw-diff")
+            (root / "payload.txt").write_text(
+                "header\n" + "\n".join(f"line{i}" for i in range(1, 11)) + "\n",
+                encoding="utf-8",
+            )
+            _git(root, "add", ".")
+            _git(root, "commit", "-m", "refactor: extend payload")
+
+            report = refactor_check.analyze_refactor(root, base="main")
+            self.assertEqual(report["status"], "OK")
+            entry = next(f for f in report["files"] if f["path"] == "payload.txt")
+            self.assertEqual(entry["added"], 7)
+            self.assertEqual(entry["deleted"], 0)
+
     def test_historical_range_uses_commit_snapshot_not_dirty_worktree_for_prior_lines(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

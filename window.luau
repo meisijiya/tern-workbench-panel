@@ -7,9 +7,9 @@
 -- cx:run 是 window-only，所以「把提示词填进 agent 输入框」只能在这一侧完成。
 
 local commands = require("./src/lib/tracker/commands")
-local builtin = require("./src/lib/skills/builtin")
+local enable = require("./src/lib/skills/enable")
+local load = require("./src/lib/skills/load")
 local paths = require("./src/lib/skills/paths")
-local skills = require("./src/lib/skills/skills")
 local util = require("./src/lib/common/util")
 local catalog = require("./src/lib/knowledge/catalog")
 local library = require("./src/lib/knowledge/library")
@@ -767,86 +767,40 @@ tern.command({
 	description = "速览技能包与技能说明",
 	icon = "sparkle",
 	run = function(cx: WindowCx)
-		local resolved = paths.resolvePackage()
-		local root = resolved and resolved.root
-		if not root then
-			local okKv, kv = pcall(tern.kv.get, "wb_skills")
-			local enabled = if okKv and type(kv) == "table" and type(kv.enabled) == "table" then kv.enabled else {}
-			local anyEnabled = false
-			for _, on in pairs(enabled) do
-				if on == true then
-					anyEnabled = true
-					break
-				end
+		local state: load.State = {
+			skillVersion = nil,
+			hasSkills = false,
+			showHidden = true,
+			skills = {},
+			lanes = {},
+			root = nil,
+			builtin = {},
+			builtinOrder = {},
+		}
+		load.load(state)
+		local okKv, kvRaw = pcall(tern.kv.get, enable.KV_KEY)
+		local kv = enable.parseKV(if okKv then kvRaw else nil)
+		local items: { any } = {}
+		for _, s in ipairs(load.flat(state)) do
+			if not s.builtin or kv.enabled[s.name] == true then
+				table.insert(items, {
+					label = s.name,
+					detail = s.description,
+					group = if s.builtin then "随插件内置" else s.category,
+					body = commands.buildSkillCommand(s),
+				})
 			end
-			if not anyEnabled then
+		end
+		if #items == 0 then
+			if #state.builtinOrder == 0 and state.skillVersion == nil then
 				cx:toast(
 					"info",
 					"没找到中文技能包",
 					"安装：https://github.com/devcxl/mattpocock-skills-zh"
 				)
-				return
+			else
+				cx:toast("info", "没有可选的技能", "先安装中文技能包或启用内置技能")
 			end
-		end
-		local items: { any } = {}
-		local seen: { [string]: boolean } = {}
-		if root then
-			local pkg = skills.readPackage(root, resolved and resolved.version)
-			if pkg then
-				for _, s in ipairs(pkg.skills) do
-					seen[s.name] = true
-					table.insert(items, {
-						label = s.name,
-						detail = s.description,
-						group = s.category,
-						body = commands.buildSkillCommand(s),
-					})
-				end
-			end
-		end
-		local okKv, kv = pcall(tern.kv.get, "wb_skills")
-		if okKv and type(kv) == "table" and type(kv.enabled) == "table" then
-			local names: { string } = {}
-			for name, on in pairs(kv.enabled) do
-				if on == true and type(name) == "string" then
-					table.insert(names, name)
-				end
-			end
-			table.sort(names)
-			local pluginDir = tostring(tern.plugin.dir or "")
-			local manifest: { [string]: any } = {}
-			local okManifest, manifestText = pcall(tern.fs.read, pluginDir .. "/vendor/upstreams.json")
-			if okManifest and type(manifestText) == "string" then
-				local okDecode, decoded = pcall(tern.json.decode, manifestText)
-				if okDecode then
-					local parsed = builtin.parse(decoded)
-					if parsed then
-						manifest = parsed.byName
-					end
-				end
-			end
-			for _, name in ipairs(names) do
-				if manifest[name] ~= nil and not seen[name] then
-					local dir = pluginDir .. "/vendor/skills/" .. name
-					local skPath = dir .. "/SKILL.md"
-					local okRead, text = pcall(tern.fs.read, skPath)
-					if okRead and type(text) == "string" then
-						local sk = skills.parseSkill(dir, skPath, text)
-						if sk then
-							seen[name] = true
-							table.insert(items, {
-								label = sk.name,
-								detail = sk.description,
-								group = "随插件内置",
-								body = commands.buildSkillCommand(sk),
-							})
-						end
-					end
-				end
-			end
-		end
-		if #items == 0 then
-			cx:toast("info", "没有可选的技能", if root then "中文技能包里没有技能" else "先安装中文技能包或启用内置技能")
 			return
 		end
 		cx:pick({ placeholder = "选一个技能", icon = "sparkle", items = items }):next(function(item, _err, cx)

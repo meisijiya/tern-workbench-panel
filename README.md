@@ -46,11 +46,11 @@ tern plugin reload tern-workbench-panel
 
 | 工作区 | 能力 |
 | --- | --- |
-| 技能 | 浏览本机已安装的 Matt 技能包与随插件内置的 22 个技能（cursor/plugins 的 18 个 + oil 系列的 4 个）；内置技能始终展示、默认未启用，按泳道分组，在详情中查看状态、baseCommit、摘要、描述与正文，启用后才可注入或发送到就近 agent 输入框。 |
+| 技能 | 浏览本机已安装的 Matt 技能包与随插件内置的 22 个技能（cursor/plugins 的 18 个 + oil 系列的 4 个）；内置技能默认未启用，按泳道分组，在详情中查看状态、baseCommit、摘要、描述与正文，启用后才可注入或发送到就近 agent 输入框。 |
 | 提示词 | 预置 44 条提示词模板，支持浏览、搜索、筛选、排序与编辑；支持自定义条目、详情浮层、填入/发送/复制，以及把提示词同步为 `~/.omp/agent/commands/<name>.md` 命令文件。 |
 | 术语 | 浏览预置与自定义术语，按分类、标签、别名搜索；详情展示中英文名、定义、正文、来源与相关术语。术语不写命令文件。 |
 | 任务板 | 只读浏览 GitHub Issues 或仓库内的 `.scratch` Markdown 任务板，提供票列表、地图详情、票详情、前沿与阻塞关系、评论/时间线以及本地票正文。 |
-| 技能包 | 查看 7 套技能包来源：Matt 与 4 个单技能包探测本机安装，其余 3 套随插件内置；内置包按组或单技能启用/停用，不代替用户执行安装或升级。 |
+| 技能包 | 查看 8 套技能包来源：Matt 与 4 个单技能包探测本机安装，其余 3 套随插件内置；内置包按组或单技能启用/停用，不代替用户执行安装或升级。 |
 
 通用交互：
 
@@ -58,13 +58,13 @@ tern plugin reload tern-workbench-panel
 - 列表条目直接打开详情浮层；编辑与手动排序进入整页视图。
 - 页面滚离顶部后底部出现“回到顶部”；动作结果在 Tern 处于后台时发送系统通知，点击可回到对应 agent。
 - Markdown 相对路径按仓库根目录（知识库/任务板）或技能目录（技能正文）解析，代码块 Run 使用同一目录。
-- 配置边界：目标仓库 `AGENTS.md` 中标题含 `oil-dev` 的小节只服务 oil 系列自带脚本（`oil-explore` 的 `repo_map.py`、`oil-refactor` 的 `refactor_check.py`、`oil-govern` 的 `audit_repo.py`）；Matt 技能仍使用 `docs/agents/`、`GLOSSARY.md` 与 `docs/adr/`。`~/.oil-dev/preferences.md` 只由 `oil-explore` 读取（`scripts/preferences.py` 的 `show/get/set/unset`），其他 oil 技能不读；两套配置并存、不互抄；`oil-skill-creator` 不读这两套配置。未配置时按各技能默认档位执行。仓库级开发约定由 `oil-govern` 根据 `audit_repo.py` 快照起草并经确认后写入 `AGENTS.md`，没有独立的配置文件生成脚本。
+- 配置边界：目标仓库 `AGENTS.md`（没有时回退 `CLAUDE.md`）中标题含 `oil-dev` 的小节只服务 oil 系列自带脚本（`oil-explore` 的 `repo_map.py`、`oil-refactor` 的 `refactor_check.py`、`oil-govern` 的 `audit_repo.py`）；Matt 技能仍使用 `docs/agents/`、`GLOSSARY.md` 与 `docs/adr/`。`~/.oil-dev/preferences.md` 只由 `oil-explore` 读取（`scripts/preferences.py` 的 `show/get/set/unset`），其他 oil 技能不读；两套配置并存、不互抄；`oil-skill-creator` 不读这两套配置。未配置时按各技能默认档位执行。仓库级开发约定由 `oil-govern` 根据 `audit_repo.py` 快照起草并经确认后写入 `AGENTS.md`，没有独立的配置文件生成脚本。
 
 ### 内置技能与技能包
 
 - 22 个适配技能随插件放在 `vendor/skills/<name>/`：`cursor/plugins` 的 18 个（pstack 6 个 + cursor-team-kit 12 个）与 oil 系列 4 个（`oil-explore`、`oil-refactor`、`oil-govern`、`oil-skill-creator`）。每个技能目录带一份 MIT `LICENSE`。
-- 运行时以插件目录的 `vendor/skills/` 为唯一权威：不读取本机旧副本，也不回退本机副本。技能面板始终展示这 22 个内置技能，默认不启用；在面板中启用后，才在 `~/.omp/agent/skills/<name>` 创建指向 `vendor/skills/<name>` 的技能链接（Windows junction / POSIX symlink），停用时只删除经验证属于面板的托管链接。
-- 面板不会自动启用、自动重连、自动更新或清理用户同名副本；`~/.omp/agent/skills/<name>` 已被真实目录、文件、断链或指向他处的链接占用时显示同名冲突，启用与停用都不会覆盖或删除该目标。
+- 运行时以插件目录的 `vendor/skills/` 为唯一权威：不读取本机旧副本，也不回退本机副本。技能面板展示 manifest 中可用的内置技能（SKILL.md 缺失、无效或与 Matt 同名时告警并跳过），默认不启用；在面板中启用后，才在 `~/.omp/agent/skills/<name>` 创建指向 `vendor/skills/<name>` 的技能链接（Windows junction / POSIX symlink），停用时只删除经验证属于面板的托管链接。
+- 面板同时检查 omp 用户级技能目录 `~/.omp/agent/skills`、`~/.agents/skills` 与 `~/.claude/skills`：任一路径已存在同名真实目录、文件、断链或指向他处的链接时显示同名冲突，不自动覆盖或删除。可在技能详情或技能包详情显式点击「卸载并启用」接管冲突（删除已安装副本后创建托管链接），或「卸载已安装」/「卸载冲突副本」只删除冲突副本；组级还提供「接管冲突并启用」。面板不会自动启用、自动重连、自动更新或清理用户同名副本。
 - 4 个单技能包（`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）继续只探测本机安装，不进入 vendor。
 
 收录与重叠结论（全部保留，不新增收录）：
@@ -74,10 +74,12 @@ tern plugin reload tern-workbench-panel
 | `thermo-nuclear-code-quality-review` | 保留。手动触发的严格结构维护性审计，可与 `code-review`（规范+规格双轴）和 `oil-refactor`（实际做等价重构）串联，不替代二者。 |
 | `pr-review-canvas` | 保留。产出可交互 HTML PR 走查页，不是 `code-review` 的结论也不是 `get-pr-comments` 的意见清单。 |
 | `make-pr-easy-to-review` | 保留。整理历史、PR 描述与审阅入口，发生在评审前，不是 `pr` 的创建动作或 `code-review`。 |
-| `deslop` / `unslop` | 均保留：前者清代码 diff 的 AI 痕迹，后者清文章 AI 腔。 |
-| `fix-ci` / `loop-on-ci` | 均保留：前者定位并修复失败检查，后者持续盯 PR 检查到通过。 |
+| `deslop` / `unslop` | 均保留：前者清代码 diff 的 AI 痕迹，后者清文章 AI 腔；其他技能可引用 `unslop`。 |
+| `fix-ci` / `loop-on-ci` | 均保留：前者定位并修复失败检查，后者持续盯 PR 检查到通过；描述与触发分支互指分工。 |
+| `oil-skill-creator` / `writing-for-agents` | 均保留：前者管 Skill 结构、触发边界评审、校验与交付，后者管内容写作与渐进披露；前者描述与正文指向后者。 |
+| `control-cli` / `control-ui` / `diagnosing-bugs` | 均保留：前者构建本地 CLI/UI 验证工具，根因诊断交给 `diagnosing-bugs`。 |
 
-跨技能引用已映射到已收录或已安装技能：`oil-research` → `research`，`oil-plan` → `grilling` + `to-spec`（收尾合入衔接 `pr`），`oil-bug-fix` → `diagnosing-bugs`，`oil-code-review` → `code-review`，`arena` 去掉技能名改写成多模型合并回答，`blast-radius` 只保留 `why`。
+跨技能引用已映射到已收录或已安装技能：`oil-research` → `research`，`oil-plan` → `grilling` + 提示用户手动运行 `/to-spec`（PR body 用 `pr` 模板撰写），`oil-bug-fix` → `diagnosing-bugs`，`oil-code-review` → `code-review`，`arena` 去掉技能名改写成多模型合并回答，`blast-radius` 只保留 `why`。
 
 ### 任务板
 
@@ -132,7 +134,7 @@ tern plugin reload tern-workbench-panel
 
 ## 维护者：同步内置技能
 
-内置技能由 `vendor/upstreams.json` 固定上游版本，`vendor/skills/<name>/` 保存适配副本与许可证；插件运行时不同步、不联网、不自动更新。维护者更新流程：
+内置技能由 `vendor/upstreams.json` 固定上游版本（记录 repo、路径、ref/baseCommit、`source` 源链接与许可证），`vendor/skills/<name>/` 保存适配副本与许可证；插件运行时不同步、不联网、不自动更新。维护者更新流程：
 
 ```bash
 python scripts/sync_skills.py --check   # 离线校验 manifest、22 个技能、许可证、frontmatter 与冲突标记
@@ -140,8 +142,8 @@ python scripts/sync_skills.py --sync    # 按 manifest 的 ref 解析目标 comm
 ```
 
 1. 修改 `vendor/upstreams.json` 中目标技能的 `ref`（40 位 commit SHA 或 tag）。
-2. 运行 `--sync`：无冲突时把 `baseCommit` 更新为目标 commit 并输出 `旧 base → 新 base`；无变更输出 `unchanged`。
-3. 发生冲突时保留旧 `baseCommit` 并写入 `pendingCommit`，退出码为 2，同时列出冲突文件。手工消除冲突标记（二进制冲突需手工选定最终文件）后再次运行 `--sync`，干净时把 `pendingCommit` 提升为 `baseCommit`；仍有标记则继续失败。`--check` 遇到 `pendingCommit` 会失败，防止带未解决状态提交。
+2. 运行 `--sync`：无冲突时把 `baseCommit` 与 `source` 更新为目标 commit 并输出 `旧 base → 新 base`；无变更输出 `unchanged`。`source` 固定指向 `baseCommit` 对应的上游目录链接。
+3. 发生冲突时保留旧 `baseCommit` 并写入 `pendingCommit`，退出码为 2，同时列出冲突文件。文本冲突手工消除冲突标记；二进制冲突写入 `pendingConflicts`（路径与未解决文件哈希），需手工选定最终文件。再次运行 `--sync`，无冲突标记且未解决哈希都已替换时把 `pendingCommit` 提升为 `baseCommit`；否则继续失败。`--check` 遇到 `pendingCommit` 会失败，防止带未解决状态提交。
 
 同步脚本只读上游并写本仓库 `vendor/` 与 `vendor/upstreams.json`，不写用户技能目录。
 

@@ -73,17 +73,11 @@ function M.view(state: State): Node
 			if #skillsList > 0 then
 				table.insert(body, ui.rule(ui.span("内置技能")))
 				for _, sk in ipairs(skillsList) do
-					local label = enable.statusLabel(sk.status)
-					local statusTone = if sk.status == "conflict" or sk.status == "unknown"
-						then "warning"
-						elseif sk.status == "enabled" then "success"
-						elseif sk.status == "stale" then "warning"
-						else "muted"
 					local base12 = string.sub(sk.baseCommit or "", 1, 12)
 					table.insert(body, ui.row({
 						ui.text(ui.span(sk.name, "strong")),
 						ui.text(ui.span("  " .. base12, "muted")),
-						ui.text(ui.span("  " .. label, statusTone)),
+						ui.text(ui.span("  " .. enable.statusLabel(sk.status), enable.statusTone(sk.status))),
 					}))
 				end
 			end
@@ -113,15 +107,22 @@ function M.view(state: State): Node
 					singleStatus = sk.status
 				end
 			end
+			local conflictCount = 0
+			for _, sk in ipairs(skillsList) do
+				if sk.status == "conflict" then
+					conflictCount += 1
+				end
+			end
 			local busy = state.linkBusy == true
 			local disabledReason: any = nil
 			if busy then
 				disabledReason = "正在处理技能启停"
 			elseif allUnknown then
 				disabledReason = "状态检查失败"
-			elseif single and (singleStatus == "conflict" or singleStatus == "unknown") then
-				disabledReason = enable.statusLabel(singleStatus or "unknown")
+			elseif single and singleStatus == "conflict" then
+				disabledReason = "请先卸载或接管冲突"
 			end
+			local conflictDisabled: any = if busy then "正在处理技能启停" else nil
 			local enableLabel = if single then "启用技能" else "启用本组"
 			local disableLabel = if single then "停用技能" else "停用本组"
 			table.insert(foot, ui.button(enableLabel, {
@@ -140,6 +141,25 @@ function M.view(state: State): Node
 				disabled = disabledReason,
 				actions = { click = "disable-pack:" .. id },
 			}))
+			if conflictCount > 0 then
+				table.insert(foot, ui.button(if single then "卸载并启用" else "接管冲突并启用", {
+					icon = "refresh",
+					size = "sm",
+					variant = "primary",
+					tone = "warning",
+					busy = busy,
+					disabled = conflictDisabled,
+					actions = { click = "takeover-pack:" .. id },
+				}))
+				table.insert(foot, ui.button(if single then "卸载已安装" else "卸载冲突副本", {
+					icon = "close",
+					size = "sm",
+					tone = "warning",
+					busy = busy,
+					disabled = conflictDisabled,
+					actions = { click = "uninstall-pack-conflicts:" .. id },
+				}))
+			end
 		else
 			table.insert(foot, ui.button("复制安装", {
 				icon = "copy",

@@ -1,13 +1,13 @@
 ---
 name: loop-on-ci
-description: Monitor PR checks and fix failures until green. Uses gh pr checks as the source of truth for PR-attached checks.
+description: "Monitor PR checks and fix failures until green. Use when asked to watch CI until every check passes; not for one immediate failure (use fix-ci)."
 ---
 
 # Loop on CI
 
 ## Trigger
 
-Need to watch a branch or pull request and iterate on CI failures until all required checks are green.
+Need to watch a pull request and iterate on CI failures until all required checks are green. For one immediate failure, use `fix-ci`.
 
 Use `gh pr checks` as the source of truth. It includes all PR-attached checks, while `gh run list` only covers GitHub Actions.
 
@@ -38,10 +38,9 @@ gh run view <run-id> --log-failed
 ## Guardrails
 
 - Keep each fix scoped to a single failure cause when possible.
-- Do not bypass hooks (`--no-verify`) to force progress.
+- Keep git hooks enabled and fix the underlying failure before declaring checks green.
 - If the failure is clearly unrelated to the PR and appears fixed on main, merge latest main instead of bloating the PR with unrelated fixes.
 - If failures are flaky, retry once and report flake evidence.
-- Re-run `gh pr checks --json name,bucket,state,workflow,link` after every push; the check set can change.
 
 ## Output
 

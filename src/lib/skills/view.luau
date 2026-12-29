@@ -61,11 +61,9 @@ function M.view(state: State): Node
 				local detail: any = nil
 				if s.builtin then
 					local status = state.skillStatus[s.name] or "unknown"
-					detail = ui.span(
-						"随插件内置 · " .. enable.statusLabel(status),
-						if status == "conflict" then "warning" else "muted"
-					)
-					if status == "conflict" then
+					local statusTone = enable.statusTone(status)
+					detail = ui.span("随插件内置 · " .. enable.statusLabel(status), statusTone)
+					if statusTone == "warning" then
 						tone = "warning"
 					end
 				end

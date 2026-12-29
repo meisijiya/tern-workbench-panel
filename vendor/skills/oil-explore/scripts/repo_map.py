@@ -34,7 +34,7 @@ MANIFEST_CANDIDATES = (
 )
 
 
-# ---- 测试与构建入口发现（与 oil-govern/scripts/audit_repo.py 保持逐字一致，由仓库级测试校验） ----
+# ---- 测试与构建入口发现（与另一份 oil 脚本保持逐字一致，由仓库级测试校验） ----
 PRIORITY_SCRIPT_HINTS = ("test", "spec", "e2e", "lint", "check", "type", "build", "verify", "ci")
 CI_RUN_KEY_RE = re.compile(r"^(\s*)(?:-\s+)?run:\s*(.*)$")
 JUST_RECIPE_RE = re.compile(r"^@?([A-Za-z_][A-Za-z0-9_-]*)(?:\s+[^:\n]*)?:(?!=)", re.MULTILINE)
@@ -92,7 +92,7 @@ def _collect_ci_run_steps(root: Path, limit: int) -> list[str]:
                     return steps
     return steps
 
-# ---- 项目开发约定（oil-dev）解析：四个脚本各带一份逐字相同的副本，由仓库级测试校验 ----
+# ---- 项目开发约定（oil-dev）解析：三个脚本各带一份逐字相同的副本，由仓库级测试校验 ----
 DEV_PROFILE_FILES = ("AGENTS.md", "CLAUDE.md")
 DEV_PROFILE_KEYS = {
     "静态": "static_check",

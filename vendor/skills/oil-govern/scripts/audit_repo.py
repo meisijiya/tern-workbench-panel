@@ -33,7 +33,7 @@ MAX_BRANCHES_CHECKED = 50
 MERGED_STATES = {"merged", "squash_merged", "rebase_merged"}
 PATCH_DIFF_ARGS = ["--no-color", "--no-ext-diff", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/"]
 
-# ---- 测试与构建入口发现（与 oil-explore/scripts/repo_map.py 保持逐字一致，由仓库级测试校验） ----
+# ---- 测试与构建入口发现（与另一份 oil 脚本保持逐字一致，由仓库级测试校验） ----
 PRIORITY_SCRIPT_HINTS = ("test", "spec", "e2e", "lint", "check", "type", "build", "verify", "ci")
 CI_RUN_KEY_RE = re.compile(r"^(\s*)(?:-\s+)?run:\s*(.*)$")
 JUST_RECIPE_RE = re.compile(r"^@?([A-Za-z_][A-Za-z0-9_-]*)(?:\s+[^:\n]*)?:(?!=)", re.MULTILINE)
@@ -91,8 +91,7 @@ def _collect_ci_run_steps(root: Path, limit: int) -> list[str]:
                     return steps
     return steps
 
-
-# ---- 项目开发约定（oil-dev）解析：四个脚本各带一份逐字相同的副本，由仓库级测试校验 ----
+# ---- 项目开发约定（oil-dev）解析：三个脚本各带一份逐字相同的副本，由仓库级测试校验 ----
 DEV_PROFILE_FILES = ("AGENTS.md", "CLAUDE.md")
 DEV_PROFILE_KEYS = {
     "静态": "static_check",
@@ -266,12 +265,14 @@ def _collect_git_churn(root: Path, max_commits: int = CHURN_COMMIT_WINDOW) -> Co
     return churn
 
 
-def _collect_doc_ages(root: Path) -> dict[str, dict[str, int | None]]:
+def _collect_doc_ages(root: Path) -> tuple[dict[str, dict[str, int | None]], bool]:
     """每篇 Markdown 最近一次修改距今的提交数与天数（不受近期活跃度采样窗口限制）。"""
     rc, rev_out = _run_git(root, ["rev-list", f"--max-count={DOC_AGE_COMMIT_WINDOW}", "HEAD"])
     if rc != 0:
-        return {}
-    position = {sha: idx for idx, sha in enumerate(rev_out.split())}
+        return {}, False
+    revisions = rev_out.split()
+    window_full = len(revisions) >= DOC_AGE_COMMIT_WINDOW
+    position = {sha: idx for idx, sha in enumerate(revisions)}
     rc, log_out = _run_git(
         root,
         [
@@ -286,7 +287,7 @@ def _collect_doc_ages(root: Path) -> dict[str, dict[str, int | None]]:
         ],
     )
     if rc != 0:
-        return {}
+        return {}, window_full
 
     now = time.time()
     ages: dict[str, dict[str, int | None]] = {}
@@ -307,13 +308,19 @@ def _collect_doc_ages(root: Path) -> dict[str, dict[str, int | None]]:
             "commits_since_touch": position.get(sha),
             "days_since_touch": int((now - ts) // 86400) if ts else None,
         }
-    return ages
+    return ages, window_full
 
 
-def _doc_age_fields(rel: str, ages: dict[str, dict[str, int | None]]) -> dict[str, Any]:
+def _doc_age_fields(
+    rel: str, ages: dict[str, dict[str, int | None]], window_full: bool = False
+) -> dict[str, Any]:
     age = ages.get(rel)
     if age is None:
-        return {"commits_since_touch": None, "days_since_touch": None, "commits_beyond_window": False}
+        return {
+            "commits_since_touch": None,
+            "days_since_touch": None,
+            "commits_beyond_window": window_full,
+        }
     return {
         "commits_since_touch": age["commits_since_touch"],
         "days_since_touch": age["days_since_touch"],
@@ -361,7 +368,12 @@ ALWAYS_LOADED_DOC_NAMES = {"agents.md", "claude.md", "gemini.md"}
 PROJECT_SKILL_PREFIXES = (".agents/skills/", ".claude/skills/", ".codex/skills/")
 
 
-def _audit_docs(root: Path, rel_files: list[str], ages: dict[str, dict[str, int | None]]) -> dict[str, Any]:
+def _audit_docs(
+    root: Path,
+    rel_files: list[str],
+    ages: dict[str, dict[str, int | None]],
+    age_window_full: bool = False,
+) -> dict[str, Any]:
     root_mds = [p for p in rel_files if "/" not in p and p.lower().endswith(".md")]
     docs_mds = [p for p in rel_files if p.startswith("docs/") and p.lower().endswith(".md")]
     project_skill_mds = [
@@ -383,7 +395,7 @@ def _audit_docs(root: Path, rel_files: list[str], ages: dict[str, dict[str, int 
                 "lines": len(text.splitlines()),
                 "bytes": size_bytes,
                 "over_10kb": over_budget,
-                **_doc_age_fields(rel, ages),
+                **_doc_age_fields(rel, ages, age_window_full),
                 "uses_at_agents_ref": "@AGENTS.md" in text.splitlines()[:3],
             }
         )
@@ -417,7 +429,7 @@ def _audit_docs(root: Path, rel_files: list[str], ages: dict[str, dict[str, int 
             {
                 "path": rel,
                 "lines": len(_read_text(full).splitlines()),
-                **_doc_age_fields(rel, ages),
+                **_doc_age_fields(rel, ages, age_window_full),
                 "broken_links": len(broken_links),
             }
         )
@@ -471,12 +483,28 @@ def _parse_file_limit(profile: dict[str, Any] | None, default: int = 500) -> int
     return default
 
 
+def _collect_top_dir_churn(root: Path, max_commits: int = CHURN_COMMIT_WINDOW) -> Counter[str]:
+    rc, out = _run_git(root, ["log", f"-n{max_commits}", "--name-only", "--pretty=format:__COMMIT__"])
+    if rc != 0 or not out:
+        return Counter()
+    dirs: Counter[str] = Counter()
+    seen: set[str] = set()
+    for raw in out.splitlines():
+        line = raw.strip()
+        if line == "__COMMIT__":
+            dirs.update(seen)
+            seen.clear()
+            continue
+        if not line:
+            continue
+        parts = Path(line).parts
+        seen.add(parts[0] if len(parts) > 1 else "(root)")
+    dirs.update(seen)
+    return dirs
+
+
 def _audit_code_and_tests(root: Path, rel_files: list[str], churn: Counter[str]) -> dict[str, Any]:
-    top_dir_churn: Counter[str] = Counter()
-    for path_str, count in churn.items():
-        parts = Path(path_str).parts
-        top = parts[0] if len(parts) > 1 else "(root)"
-        top_dir_churn[top] += count
+    top_dir_churn = _collect_top_dir_churn(root)
 
     profile = _load_dev_profile(root)
     file_limit = _parse_file_limit(profile, default=500)
@@ -866,7 +894,9 @@ def _board_group(item: dict[str, Any]) -> str:
     flags = set(item["flags"])
     if flags & {"local_only", "tracks_other_branch", "remote_deleted_unmerged", "stale", "merged_but_dirty", "closed_pr_unmerged"}:
         return "needs_decision"
-    if item["merge_state"] in MERGED_STATES or (item["merge_state"] == "no_own_commits" and not item.get("worktree")):
+    if item["merge_state"] == "no_own_commits" and not item.get("worktree"):
+        return "needs_decision"
+    if item["merge_state"] in MERGED_STATES:
         return "cleanable"
     return "in_progress"
 
@@ -1012,14 +1042,14 @@ def run_governance_audit(workspace: Path, scope: str = "all", fetch: bool = Fals
 
     rel_files = _list_repo_files(root)
     churn = _collect_git_churn(root) if scope in {"all", "tests"} else Counter()
-    ages = _collect_doc_ages(root) if scope in {"all", "docs"} else {}
+    ages, age_window_full = _collect_doc_ages(root) if scope in {"all", "docs"} else ({}, False)
 
     return {
         "contract_version": CONTRACT_VERSION,
         "status": "OK",
         "workspace": str(root),
         "scope": scope,
-        "docs": _audit_docs(root, rel_files, ages) if scope in {"all", "docs"} else None,
+        "docs": _audit_docs(root, rel_files, ages, age_window_full) if scope in {"all", "docs"} else None,
         "code_and_tests": _audit_code_and_tests(root, rel_files, churn) if scope in {"all", "tests"} else None,
         "worktrees": _audit_worktrees(root) if scope in {"all", "worktrees"} else None,
     }

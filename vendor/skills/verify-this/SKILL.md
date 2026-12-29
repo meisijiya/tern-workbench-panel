@@ -1,6 +1,6 @@
 ---
 name: verify-this
-description: "Verify a claim with fresh local evidence: restate it falsifiably, capture baseline and treatment, compare artifacts, and return VERIFIED, NOT VERIFIED, or INCONCLUSIVE."
+description: "Verify a claim with fresh local evidence and return VERIFIED, NOT VERIFIED, or INCONCLUSIVE. Use when the user asks to verify a claim or for fresh evidence; not for routine smoke checks."
 ---
 
 # Verify This
@@ -18,11 +18,11 @@ Do not use this for vague claims like "the code is cleaner". Ask for a measurabl
 
 ## Workflow
 
-1. Restate the claim in falsifiable form: condition, metric, and threshold.
-2. Pick the smallest local surface that can disprove it.
-3. Capture a baseline from the old state: merge base, parent commit, failing branch, or current broken repro.
-4. Capture treatment from the changed state with the same command, data, warmup, and environment.
-5. Compare raw artifacts: numbers, screenshots, terminal transcripts, HTTP responses, profiles, heap snapshots, or test output.
+1. Restate the claim in falsifiable form. Done when condition, metric, and threshold are explicit.
+2. Pick the smallest local surface that can disprove it. Done when the baseline and treatment commands are fixed.
+3. Capture a baseline from the old state (merge base, parent commit, failing branch, or current broken repro). Done when the artifact and environment are recorded.
+4. Capture treatment from the changed state with the same command, data, warmup, and environment. Done when the treatment artifact exists.
+5. Compare raw artifacts: numbers, screenshots, terminal transcripts, HTTP responses, profiles, heap snapshots, or test output. Done when delta against threshold is computed.
 6. Return exactly one verdict: `VERIFIED`, `NOT VERIFIED`, or `INCONCLUSIVE`.
 
 ## Local Surfaces
@@ -36,10 +36,10 @@ Do not use this for vague claims like "the code is cleaner". Ask for a measurabl
 
 ## Artifact Layout
 
-When safe to write artifacts:
+When safe to write artifacts, use `<tmp>`, the system temp directory (`$TMPDIR` or `%TEMP%`):
 
 ```text
-/tmp/verify-this/<claim-slug>/
+<tmp>/verify-this/<claim-slug>/
 ├── claim.md
 ├── timeline.md
 ├── baseline/

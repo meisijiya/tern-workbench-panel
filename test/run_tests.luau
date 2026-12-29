@@ -58,7 +58,7 @@ local tern: any = {
 	},
 	log = { warn = function(_scope: string, msg: string) table.insert(logWarnings, msg) end },
 	getenv = function(name: string): string? return env[name] end,
-	plugin = { data = "C:/plugin-data/tern-workbench-panel" },
+	plugin = { data = "C:/plugin-data/tern-workbench-panel", dir = "C:/plugin" },
 	ui = {
 		node = function(kind: string, props: any?, children: any?): any
 			return { k = kind, p = props or {}, c = children or {} }
@@ -707,6 +707,26 @@ eq(planDisable[5].action, "blocked", "disable plan unknown blocked")
 local planMissing = enable.plan({ "missing" }, {}, true)
 eq(planMissing[1].action, "blocked", "enable plan missing status blocked")
 
+eq(enable.combineStatus("absent", false), "absent", "enable combine absent clean")
+eq(enable.combineStatus("absent", true), "conflict", "enable combine absent alt conflict")
+eq(enable.combineStatus("enabled", false), "enabled", "enable combine enabled clean")
+eq(enable.combineStatus("enabled", true), "conflict", "enable combine enabled alt conflict")
+eq(enable.combineStatus("stale", true), "conflict", "enable combine stale alt conflict")
+eq(enable.combineStatus("unknown", true), "unknown", "enable combine unknown stays unknown")
+
+local planTakeoverEnable = enable.plan(namesAll, statusesAll, true, true)
+eq(planTakeoverEnable[1].action, "create", "enable takeover plan absent create")
+eq(planTakeoverEnable[2].action, "noop", "enable takeover plan enabled noop")
+eq(planTakeoverEnable[3].action, "replace", "enable takeover plan stale replace")
+eq(planTakeoverEnable[4].action, "takeover", "enable takeover plan conflict takeover")
+eq(planTakeoverEnable[5].action, "blocked", "enable takeover plan unknown blocked")
+local planTakeoverUninstall = enable.plan(namesAll, statusesAll, false, true)
+eq(planTakeoverUninstall[1].action, "noop", "uninstall plan absent noop")
+eq(planTakeoverUninstall[2].action, "remove", "uninstall plan enabled remove")
+eq(planTakeoverUninstall[3].action, "remove", "uninstall plan stale remove")
+eq(planTakeoverUninstall[4].action, "uninstall", "uninstall plan conflict uninstall")
+eq(planTakeoverUninstall[5].action, "blocked", "uninstall plan unknown blocked")
+
 local probed = enable.parseProbeOutput("foo\tjunction\tC:\\old\\vendor\\skills\\foo\r\nbar\tsymlink\t/target with space/path\nnonlink ignored\nbaz\tbogus\tx\n")
 check(probed["foo"] ~= nil and probed["foo"].kind == "junction", "enable probe parse junction")
 eq(probed["foo"].target, "C:\\old\\vendor\\skills\\foo", "enable probe parse target")
@@ -724,6 +744,63 @@ eq(enable.statusLabel("enabled"), "已启用", "enable label enabled")
 eq(enable.statusLabel("stale"), "待重新启用（指向旧版本）", "enable label stale")
 eq(enable.statusLabel("conflict"), "同名路径已被占用，未覆盖", "enable label conflict")
 eq(enable.statusLabel("unknown"), "状态检查失败", "enable label unknown")
+
+-- extra: 分组标签
+eq(extra.labelFor("cursor"), "土豆姐", "extra label cursor")
+eq(extra.labelFor("oil"), "oil", "extra label oil")
+eq(extra.labelFor("missing"), "missing", "extra label fallback")
+
+-- enable: 状态色调
+eq(enable.statusTone("enabled"), "success", "enable tone enabled")
+eq(enable.statusTone("stale"), "warning", "enable tone stale")
+eq(enable.statusTone("conflict"), "warning", "enable tone conflict")
+eq(enable.statusTone("unknown"), "warning", "enable tone unknown")
+eq(enable.statusTone("absent"), "muted", "enable tone absent")
+
+-- load: vendor 是唯一权威，不读取、不回退用户本机副本
+local manifestFixture = '{ schema = 1, skills = {'
+	.. '{ name = "verify-this", group = "cursor", repo = "cursor/plugins", path = "pstack/skills/verify-this", baseCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", license = "MIT" },'
+	.. '{ name = "oil-explore", group = "oil", repo = "oil-oil/oil-dev-skills", path = "skills/oil-explore", baseCommit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", license = "MIT" }'
+	.. '} }'
+fsFiles["C:/plugin/vendor/upstreams.json"] = manifestFixture
+fsFiles["C:/plugin/vendor/skills/verify-this/SKILL.md"] = "---\nname: verify-this\ndescription: vendor copy\n---\n"
+fsFiles["C:/plugin/vendor/skills/oil-explore/SKILL.md"] = "---\nname: oil-explore\ndescription: vendor oil\n---\n"
+fsFiles["C:/home/.omp/agent/skills/verify-this/SKILL.md"] = "---\nname: verify-this\ndescription: user copy\n---\n"
+fsFiles["C:/home/.agents/skills/oil-explore/SKILL.md"] = "---\nname: oil-explore\ndescription: user oil\n---\n"
+local function newLoadState(): load.State
+	return { skillVersion = nil, hasSkills = false, showHidden = false, skills = {}, lanes = {}, root = nil, builtin = {}, builtinOrder = {} }
+end
+local loadState = newLoadState()
+load.load(loadState)
+eq(#loadState.builtinOrder, 2, "load builtin order count")
+eq(loadState.builtinOrder[1], "verify-this", "load builtin order first")
+check(loadState.builtin["verify-this"] ~= nil and loadState.builtin["oil-explore"] ~= nil, "load builtin index")
+eq(#loadState.skills, 2, "load only vendor builtin skills")
+local loadedByName: { [string]: any } = {}
+for _, s in ipairs(loadState.skills) do
+	loadedByName[s.name] = s
+end
+check(loadedByName["verify-this"] ~= nil and loadedByName["verify-this"].builtin == true, "load builtin flag")
+eq(loadedByName["verify-this"].description, "vendor copy", "load reads vendor content not user copy")
+eq(loadedByName["verify-this"].origin, "土豆姐", "load cursor origin label")
+eq(loadedByName["oil-explore"].origin, "oil", "load oil origin label")
+eq(loadedByName["oil-explore"].baseCommit, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "load baseCommit")
+eq(loadedByName["oil-explore"].path, "C:/plugin/vendor/skills/oil-explore/SKILL.md", "load skill path is vendor")
+
+logWarnings = {}
+fsFiles["C:/plugin/vendor/upstreams.json"] = '{ schema = 1, skills = { { name = "verify-this" } } }'
+local invalidState = newLoadState()
+load.load(invalidState)
+eq(#invalidState.skills, 0, "load invalid manifest no fallback to user copy")
+check(#logWarnings > 0, "load invalid manifest warns")
+
+logWarnings = {}
+fsFiles["C:/plugin/vendor/upstreams.json"] = manifestFixture
+fsFiles["C:/plugin/vendor/skills/oil-explore/SKILL.md"] = nil
+local missingState = newLoadState()
+load.load(missingState)
+eq(#missingState.skills, 1, "load skips missing builtin SKILL.md")
+check(#logWarnings > 0, "load missing builtin SKILL.md warns")
 
 print(string.format("%d passed, %d failed", passed, failed))
 assert(failed == 0)

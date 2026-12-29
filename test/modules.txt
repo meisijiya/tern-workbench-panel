@@ -26,3 +26,4 @@ skills/enable
 skills/extra
 skills/lanes
 skills/packs
+skills/load

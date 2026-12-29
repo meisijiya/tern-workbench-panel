@@ -33,6 +33,45 @@ def _commit_file(cwd: Path, name: str, content: str, message: str) -> None:
 
 
 class AuditRepoTest(unittest.TestCase):
+    def test_doc_age_beyond_window_is_not_reported_as_untracked(self) -> None:
+        entry = audit_repo._doc_age_fields("docs/old.md", {}, window_full=True)
+        self.assertTrue(entry["commits_beyond_window"])
+        self.assertIn("超过", audit_repo._describe_age(entry))
+        fresh = audit_repo._doc_age_fields("docs/new.md", {}, window_full=False)
+        self.assertFalse(fresh["commits_beyond_window"])
+        self.assertIn("无提交记录", audit_repo._describe_age(fresh))
+
+    def test_top_dir_churn_counts_each_commit_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_repo(root)
+            (root / "pkg").mkdir()
+            (root / "pkg" / "a.py").write_text("a\n", encoding="utf-8")
+            (root / "pkg" / "b.py").write_text("b\n", encoding="utf-8")
+            _git(root, "add", ".")
+            _git(root, "commit", "-m", "first")
+            (root / "pkg" / "c.py").write_text("c\n", encoding="utf-8")
+            _git(root, "add", ".")
+            _git(root, "commit", "-m", "second")
+
+            report = audit_repo.run_governance_audit(root, scope="tests")["code_and_tests"]
+            commits = {entry["dir"]: entry["commits"] for entry in report["top_dir_recent_commits"]}
+            self.assertEqual(commits["pkg"], 2)
+
+    def test_board_group_holds_no_own_commits_for_confirmation(self) -> None:
+        self.assertEqual(
+            audit_repo._board_group({"flags": [], "merge_state": "no_own_commits", "worktree": None}),
+            "needs_decision",
+        )
+        self.assertEqual(
+            audit_repo._board_group({"flags": [], "merge_state": "merged", "worktree": None}),
+            "cleanable",
+        )
+        self.assertEqual(
+            audit_repo._board_group({"flags": [], "merge_state": "no_own_commits", "worktree": {"path": "x"}}),
+            "in_progress",
+        )
+
     def test_collects_objective_links_churn_large_files_and_worktrees(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

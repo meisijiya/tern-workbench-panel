@@ -1,13 +1,13 @@
 ---
 name: fix-ci
-description: Find failing PR checks, inspect logs or external check links, and apply focused fixes
+description: "Find failing PR checks, inspect logs or external check links, and apply focused fixes. Use when one CI check or check link fails; not for continuous monitoring until green (use loop-on-ci)."
 ---
 
 # Fix CI
 
 ## Trigger
 
-Branch or PR CI is failing and needs a fast, iterative path to green checks.
+Branch or PR CI is failing and needs a fast, iterative path to green checks. For continuous monitoring until all checks pass, use `loop-on-ci`.
 
 ## Workflow
 

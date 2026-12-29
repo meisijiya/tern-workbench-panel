@@ -1,11 +1,11 @@
 ---
 name: deslop
-description: Remove AI-generated code slop and clean up code style
+description: "Clean AI-generated slop from the current branch diff while preserving behavior. Use when the user asks to deslop or tidy a branch before review."
 ---
 
 # Remove AI code slop
 
-Check the diff against main and remove AI-generated slop introduced in the branch.
+Check the diff against the branch base (for example `git diff main...HEAD`; use the repo's default branch when it is not `main`) and remove AI-generated slop introduced in the branch.
 
 ## Focus Areas
 

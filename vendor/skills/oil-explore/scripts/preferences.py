@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""读写 oil-dev 系列 Skill 的个人偏好文件（默认 ~/.oil-dev/preferences.md，仅使用 Python 3.10+ 标准库）。
+"""读写 oil-explore 的个人偏好文件（默认 ~/.oil-dev/preferences.md，仅使用 Python 3.10+ 标准库）。
 
-整个系列共用一个 Markdown 文件，用自然语言写：
+文件用自然语言写：
 
-    ## oil-explore              ← 每个 Skill 一节
+    ## oil-explore              ← oil-explore 固定一节
     这里的文字对所有宿主生效。
     ### antigravity             ← 某个宿主专属的写法
     - 用 swarm 派发探索子 Agent ……
 
-项目级、团队共享的约定写在仓库 AGENTS.md 的 oil-dev 小节里，不放这里；
-oil-delegate 的偏好保存在它自己的配置里，也不放这里。
+其他小节与文本若已存在则原样保留；项目级、团队共享的约定写在仓库
+AGENTS.md（没有时回退 CLAUDE.md）的 oil-dev 小节里，不放这里。
 """
 
 from __future__ import annotations
@@ -31,10 +31,10 @@ CONTRACT_VERSION = 1
 HOME_ENV = "OIL_DEV_HOME"
 FILE_NAME = "preferences.md"
 MAX_TEXT_LENGTH = 4000
-KNOWN_SKILLS = ("oil-explore", "oil-research", "oil-plan", "oil-code-review", "oil-govern")
+KNOWN_SKILLS = ("oil-explore",)
 NEW_FILE_HEADER = (
     "# oil-dev 个人偏好\n\n"
-    "每个 Skill 一节（## Skill 名）。紧跟在 Skill 标题下的文字对所有宿主生效，"
+    "固定使用 oil-explore 一节（## oil-explore）。紧跟在 Skill 标题下的文字对所有宿主生效，"
     "### 宿主名 下面的文字只对该宿主生效。\n"
 )
 
@@ -238,13 +238,13 @@ def show_preferences(path: Path) -> dict[str, Any]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="读写 oil-dev 系列 Skill 的个人偏好（默认 ~/.oil-dev/preferences.md）")
+    parser = argparse.ArgumentParser(description="读写 oil-explore 的个人偏好（默认 ~/.oil-dev/preferences.md）")
     parser.add_argument("--home", help=f"偏好目录，默认读取环境变量 {HOME_ENV}，否则为 ~/.oil-dev")
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("show", help="显示偏好文件路径和全部内容")
 
-    get = sub.add_parser("get", help="读取某个 Skill 对所有宿主生效的文字，以及当前宿主专属的文字")
+    get = sub.add_parser("get", help="读取 oil-explore 对所有宿主生效的文字，以及当前宿主专属的文字")
     get.add_argument("skill")
     get.add_argument("--host", required=True, help="当前宿主，例如 claude-code、codex、antigravity")
 

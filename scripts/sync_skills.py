@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -26,8 +27,10 @@ EXPECTED_SKILLS = 22
 MANIFEST_REL = Path("vendor/upstreams.json")
 SKILLS_REL = Path("vendor/skills")
 HEX40 = re.compile(r"^[0-9a-fA-F]{40}$")
+HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+/-]*$")
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+GITHUB_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 MARKER_PREFIXES = ("<<<<<<< ", "=======", ">>>>>>> ")
 
@@ -98,6 +101,25 @@ def is_sha40(value: Any) -> bool:
     return isinstance(value, str) and bool(HEX40.match(value))
 
 
+def github_source(repo: str, base_commit: str, path: str) -> str | None:
+    if not GITHUB_REPO_RE.match(repo):
+        return None
+    url = f"https://github.com/{repo}/tree/{base_commit}"
+    if path and path != ".":
+        url += f"/{path}"
+    return url
+
+
+def rebind_source(entry: dict[str, Any], old_base: str, new_base: str) -> None:
+    canonical = github_source(entry["repo"], new_base, entry["path"])
+    if canonical:
+        entry["source"] = canonical
+        return
+    source = entry["source"]
+    if old_base and old_base.lower() in source.lower():
+        entry["source"] = re.sub(re.escape(old_base), new_base, source, flags=re.IGNORECASE)
+
+
 def field_errors(entry: Any, index: int, manifest_path: str) -> list[str]:
     errors: list[str] = []
     if not isinstance(entry, dict):
@@ -107,7 +129,7 @@ def field_errors(entry: Any, index: int, manifest_path: str) -> list[str]:
     def err(reason: str) -> None:
         errors.append(f"{manifest_path}: {label}: {reason}")
 
-    for key in ("name", "group", "repo", "path", "ref", "baseCommit", "license", "licensePath"):
+    for key in ("name", "group", "repo", "path", "ref", "baseCommit", "license", "licensePath", "source"):
         value = entry.get(key)
         if not isinstance(value, str) or not value.strip():
             err(f"missing or empty {key}")
@@ -117,6 +139,11 @@ def field_errors(entry: Any, index: int, manifest_path: str) -> list[str]:
         err(f"name must be a safe single path component, got {entry['name']!r}")
     if any(ord(ch) < 32 for ch in entry["repo"]) or entry["repo"].startswith("-"):
         err(f"repo must not contain control chars or start with '-', got {entry['repo']!r}")
+    source = entry["source"]
+    if any(ord(ch) < 32 for ch in source) or not (
+        source.startswith("https://") or source.startswith("http://")
+    ):
+        err(f"source must be an http(s) URL, got {source!r}")
     if entry["group"] not in ("cursor", "oil"):
         err(f"unknown group {entry['group']!r}")
     if not is_safe_rel_path(entry["path"], allow_dot=True):
@@ -128,10 +155,26 @@ def field_errors(entry: Any, index: int, manifest_path: str) -> list[str]:
         err(f"ref must be a 40-char SHA or tag, got {ref!r}")
     if not is_sha40(entry["baseCommit"]):
         err(f"baseCommit must be a 40-char hex SHA, got {entry['baseCommit']!r}")
+    elif source.startswith(("https://", "http://")):
+        expected = github_source(entry["repo"], entry["baseCommit"].lower(), entry["path"])
+        if expected and source != expected:
+            err(f"source must match repo/path/baseCommit: expected {expected!r}")
     if "pendingCommit" in entry:
         pending = entry.get("pendingCommit")
         if not is_sha40(pending):
             err(f"pendingCommit must be a 40-char hex SHA, got {pending!r}")
+    if "pendingConflicts" in entry:
+        if not is_sha40(entry.get("pendingCommit")):
+            err("pendingConflicts requires pendingCommit")
+        pending_conflicts = entry.get("pendingConflicts")
+        if not isinstance(pending_conflicts, dict):
+            err("pendingConflicts must be an object")
+        else:
+            for rel, digest in pending_conflicts.items():
+                if not is_safe_rel_path(rel):
+                    err(f"pendingConflicts path is unsafe: {rel!r}")
+                if not isinstance(digest, str) or not HEX64.match(digest):
+                    err(f"pendingConflicts digest for {rel!r} must be 64-char hex")
     return errors
 
 
@@ -182,6 +225,10 @@ def parse_frontmatter_name(text: str) -> str | None:
                 value = value[1:-1]
             return value
     return None
+
+
+def file_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def conflict_markers(path: Path) -> list[str]:
@@ -439,7 +486,7 @@ def sync_skill(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
         "conflicts": [],
         "markers": [],
     }
-    # pendingCommit：先检查冲突标记，干净时提升为 baseCommit。
+    # pendingCommit：先检查冲突标记与未替换的二进制冲突，干净时提升为 baseCommit。
     pending = entry.get("pendingCommit")
     if pending:
         markers: list[str] = []
@@ -451,8 +498,23 @@ def sync_skill(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
             result["status"] = "unresolved"
             result["markers"] = markers
             return result
+        pending_conflicts = entry.get("pendingConflicts")
+        unresolved_files: list[str] = []
+        if isinstance(pending_conflicts, dict):
+            for rel, digest in pending_conflicts.items():
+                if not isinstance(rel, str) or not is_safe_rel_path(rel):
+                    continue
+                path = vendor_dir / rel
+                if path.is_file() and file_digest(path) == str(digest).lower():
+                    unresolved_files.append(rel)
+        if unresolved_files:
+            result["status"] = "unresolved"
+            result["pendingFiles"] = sorted(unresolved_files)
+            return result
         entry["baseCommit"] = pending.lower()
+        rebind_source(entry, old_base, entry["baseCommit"])
         entry.pop("pendingCommit", None)
+        entry.pop("pendingConflicts", None)
         result["baseAfter"] = entry["baseCommit"]
         result["status"] = "promoted"
 
@@ -474,12 +536,23 @@ def sync_skill(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
     if conflicts:
         entry["baseCommit"] = current_base
         entry["pendingCommit"] = target
+        pending_conflicts: dict[str, str] = {}
+        for rel in conflicts:
+            path = vendor_dir / rel
+            if is_safe_rel_path(rel) and path.is_file() and not conflict_markers(path):
+                pending_conflicts[rel] = file_digest(path)
+        if pending_conflicts:
+            entry["pendingConflicts"] = pending_conflicts
+        else:
+            entry.pop("pendingConflicts", None)
         result["status"] = "conflict"
         result["conflicts"] = conflicts
         result["baseAfter"] = current_base
         return result
     entry["baseCommit"] = target
+    rebind_source(entry, current_base, target)
     entry.pop("pendingCommit", None)
+    entry.pop("pendingConflicts", None)
     result["status"] = "updated"
     result["baseAfter"] = target
     return result
@@ -497,11 +570,6 @@ def sync(root: Path) -> int:
             print(item)
         return 1
     skills = data.get("skills")
-    if not isinstance(skills, list):
-        for item in errors:
-            print(item)
-        return 1
-
     failed = False
     for entry in skills:
         if not isinstance(entry, dict):
@@ -519,9 +587,14 @@ def sync(root: Path) -> int:
         elif result["status"] in ("updated", "promoted"):
             print(f"{name}: {result['baseBefore']} → {result['baseAfter']}")
         elif result["status"] == "unresolved":
-            print(f"{name}: unresolved conflict markers (pendingCommit {entry.get('pendingCommit')})")
-            for marker in result["markers"]:
-                print(f"  {marker}")
+            if result.get("markers"):
+                print(f"{name}: unresolved conflict markers (pendingCommit {entry.get('pendingCommit')})")
+                for marker in result["markers"]:
+                    print(f"  {marker}")
+            else:
+                print(f"{name}: unresolved pending conflicts (pendingCommit {entry.get('pendingCommit')})")
+                for rel in result.get("pendingFiles", []):
+                    print(f"  {rel}")
             failed = True
         elif result["status"] == "conflict":
             print(f"{name}: conflict (base stays {result['baseBefore']}, pendingCommit {entry.get('pendingCommit')})")

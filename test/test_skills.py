@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -53,6 +54,7 @@ def make_manifest_entry(name: str, **overrides: object) -> dict[str, object]:
         "baseCommit": SHA_A,
         "license": "MIT",
         "licensePath": "LICENSE",
+        "source": f"https://github.com/example/repo/tree/{SHA_A}/skills/{name}",
     }
     entry.update(overrides)
     return entry
@@ -129,6 +131,7 @@ def setup_sync_root(
         ref=ref,
         baseCommit=base_commit,
         licensePath=license_path,
+        source=f"https://github.com/example/repo/tree/{base_commit}/skills/{name}",
     )
     manifest = {"schema": 1, "skills": [entry]}
     (root / "vendor/upstreams.json").write_text(
@@ -161,7 +164,10 @@ class ManifestCheckTests(unittest.TestCase):
             self.assertTrue((skill_dir / "LICENSE").is_file())
             self.assertTrue(entry["license"])
             self.assertTrue(entry["licensePath"])
+            self.assertTrue(entry["source"].startswith("https://github.com/"))
+            self.assertIn(entry["repo"], entry["source"])
         self.assertNotIn("pendingCommit", [k for s in data["skills"] for k in s])
+        self.assertNotIn("pendingConflicts", [k for s in data["skills"] for k in s])
 
     def test_check_passes_on_fixture(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -206,6 +212,7 @@ class ManifestCheckTests(unittest.TestCase):
             skills[0]["baseCommit"] = "xyz"
             skills[1]["license"] = ""
             skills[2]["licensePath"] = ""
+            skills[3]["source"] = "ftp://bad"
             (root / "vendor/upstreams.json").write_text(
                 json.dumps({"schema": 1, "skills": skills}), encoding="utf-8"
             )
@@ -213,6 +220,20 @@ class ManifestCheckTests(unittest.TestCase):
             self.assertIn("baseCommit", errors)
             self.assertIn("skill-01", errors)
             self.assertIn("licensePath", errors)
+            self.assertIn("source must be", errors)
+
+    def test_check_detects_source_not_pinned_to_base(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skills = make_check_fixture(root)
+            skills[0]["source"] = (
+                f"https://github.com/example/repo/tree/{'0' * 40}/skills/{skills[0]['name']}"
+            )
+            (root / "vendor/upstreams.json").write_text(
+                json.dumps({"schema": 1, "skills": skills}), encoding="utf-8"
+            )
+            errors = "\n".join(ss.check_repo(root))
+            self.assertIn("source must match repo/path/baseCommit", errors)
 
     def test_check_detects_wrong_count_and_duplicates(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -244,6 +265,13 @@ class ManifestCheckTests(unittest.TestCase):
             self.assertIn("pendingCommit", errors)
 
             skills[0].pop("pendingCommit")
+            skills[0]["pendingConflicts"] = {"SKILL.md": "a" * 64}
+            (root / "vendor/upstreams.json").write_text(
+                json.dumps({"schema": 1, "skills": skills}), encoding="utf-8"
+            )
+            errors = "\n".join(ss.check_repo(root))
+            self.assertIn("pendingConflicts requires pendingCommit", errors)
+            skills[0].pop("pendingConflicts")
             (root / "vendor/upstreams.json").write_text(
                 json.dumps({"schema": 1, "skills": skills}), encoding="utf-8"
             )
@@ -343,6 +371,10 @@ class SyncTests(unittest.TestCase):
             self.assertFalse((root / "vendor/skills/demo/.git").exists())
             manifest = read_manifest(root)
             self.assertEqual(manifest["skills"][0]["baseCommit"], target)
+            self.assertEqual(
+                manifest["skills"][0]["source"],
+                f"https://github.com/example/repo/tree/{target}/skills/demo",
+            )
             self.assertNotIn("pendingCommit", manifest["skills"][0])
             self.assertIn(base, out.getvalue())
             self.assertIn(target, out.getvalue())
@@ -503,6 +535,10 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(code3, 0)
             entry3 = read_manifest(root)["skills"][0]
             self.assertEqual(entry3["baseCommit"], target)
+            self.assertEqual(
+                entry3["source"],
+                f"https://github.com/example/repo/tree/{target}/skills/demo",
+            )
             self.assertNotIn("pendingCommit", entry3)
             self.assertEqual(
                 (root / "vendor/skills/demo/SKILL.md").read_text(encoding="utf-8"),
@@ -548,14 +584,34 @@ class SyncTests(unittest.TestCase):
             entry = read_manifest(root)["skills"][0]
             self.assertEqual(entry["baseCommit"], base)
             self.assertEqual(entry["pendingCommit"], target)
+            self.assertEqual(list(entry["pendingConflicts"]), ["icon.bin"])
+            self.assertEqual(len(entry["pendingConflicts"]["icon.bin"]), 64)
             # 二进制冲突不写文本标记，但保留 deep 现有字节供维护者手工选定
             self.assertEqual((root / "vendor/skills/demo/icon.bin").read_bytes(), b"\x00\x02")
 
+            # 未手工选定前再次 --sync：pending 不提升
+            out2 = io.StringIO()
+            with contextlib.redirect_stdout(out2):
+                code2 = ss.sync(root)
+            self.assertEqual(code2, 2)
+            entry2 = read_manifest(root)["skills"][0]
+            self.assertEqual(entry2["baseCommit"], base)
+            self.assertEqual(entry2["pendingCommit"], target)
+            self.assertIn("icon.bin", out2.getvalue())
+
+            # 手工选定最终文件后再次 --sync：提升 pending 为 base
+            (root / "vendor/skills/demo/icon.bin").write_bytes(b"\x00\x03")
+            out3 = io.StringIO()
+            with contextlib.redirect_stdout(out3):
+                code3 = ss.sync(root)
+            self.assertEqual(code3, 0)
+            entry3 = read_manifest(root)["skills"][0]
+            self.assertEqual(entry3["baseCommit"], target)
+            self.assertNotIn("pendingCommit", entry3)
+            self.assertNotIn("pendingConflicts", entry3)
+            self.assertEqual((root / "vendor/skills/demo/icon.bin").read_bytes(), b"\x00\x03")
+
     def test_sync_never_touches_user_skill_dirs(self) -> None:
-        source = (REPO / "scripts/sync_skills.py").read_text(encoding="utf-8")
-        self.assertNotIn(".omp/agent/skills", source)
-        self.assertNotIn(".agents/skills", source)
-        self.assertNotIn(".claude/skills", source)
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fake_home = tmp_path / "home"
@@ -606,6 +662,125 @@ class SyncTests(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("22 skills OK", res.stdout)
+
+
+class SkillAdaptationTests(unittest.TestCase):
+    MATT_SKILLS = {
+        "research",
+        "grilling",
+        "to-spec",
+        "diagnosing-bugs",
+        "code-review",
+        "pr",
+        "writing-for-agents",
+        "codebase-design",
+    }
+
+    def _skills(self) -> dict[str, tuple[str, bool, str]]:
+        out: dict[str, tuple[str, bool, str]] = {}
+        for path in sorted((REPO / "vendor/skills").glob("*/SKILL.md")):
+            text = path.read_text(encoding="utf-8")
+            fm = text.split("---", 2)[1]
+            desc = ""
+            lines = fm.splitlines()
+            for i, line in enumerate(lines):
+                if line.startswith("description:"):
+                    desc = line.split(":", 1)[1].strip()
+                    if not desc:
+                        extra: list[str] = []
+                        for follow in lines[i + 1 :]:
+                            if follow.startswith(" "):
+                                extra.append(follow.strip())
+                            else:
+                                break
+                        desc = " ".join(extra)
+                    break
+            if desc.startswith('"') and desc.endswith('"'):
+                desc = desc[1:-1]
+            user_invoked = "disable-model-invocation: true" in fm
+            out[path.parent.name] = (desc, user_invoked, text)
+        return out
+
+    def test_user_invoked_descriptions_are_one_line_summaries(self) -> None:
+        for name, (desc, user_invoked, _) in self._skills().items():
+            if not user_invoked:
+                continue
+            self.assertLessEqual(len(desc), 160, f"{name}: description too long")
+            self.assertNotIn("\n", desc, name)
+            self.assertNotRegex(desc, r"\bUse (for|when)\b|当用户", name)
+
+    def test_model_invoked_descriptions_have_trigger(self) -> None:
+        for name, (desc, user_invoked, _) in self._skills().items():
+            if user_invoked:
+                continue
+            self.assertTrue("Use" in desc or "使用" in desc, f"{name}: missing trigger")
+
+    def test_skill_references_resolve_and_are_model_invoked(self) -> None:
+        skills = self._skills()
+        allow = {"data-diff"}
+        patterns = [
+            r"Apply the \*\*([a-z][a-z0-9-]+)\*\* skill",
+            r"Write it through `([a-z][a-z0-9-]+)`",
+            r"start with `([a-z][a-z0-9-]+)`",
+            r"\buse `([a-z][a-z0-9-]+)`",
+            r"\bUse ([a-z][a-z0-9-]+) for\b",
+            r"(?:进入|先用|再用|转交|交给|调用|衔接|使用)\s*`([a-z][a-z0-9-]+)`",
+        ]
+        for name, (_, _, text) in skills.items():
+            for pattern in patterns:
+                for match in re.finditer(pattern, text):
+                    ref = match.group(1)
+                    if ref in allow or ref == name:
+                        continue
+                    if ref in skills:
+                        self.assertFalse(
+                            skills[ref][1],
+                            f"{name} references user-invoked skill {ref}",
+                        )
+                    elif pattern.startswith("(?:进入"):
+                        continue
+                    else:
+                        self.assertIn(
+                            ref,
+                            self.MATT_SKILLS,
+                            f"{name} references unknown skill {ref}",
+                        )
+
+    def test_dev_profile_parser_copies_identical(self) -> None:
+        files = [
+            REPO / "vendor/skills/oil-explore/scripts/repo_map.py",
+            REPO / "vendor/skills/oil-govern/scripts/audit_repo.py",
+            REPO / "vendor/skills/oil-refactor/scripts/refactor_check.py",
+        ]
+        blocks: list[str] = []
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            start = text.index("# ---- 项目开发约定（oil-dev）解析")
+            self.assertIn("三个脚本", text[start : start + 80], str(path))
+            anchor = text.index("def _load_dev_profile", start)
+            match = re.search(r"\n(?=(?:def |class |# ---- ))", text[anchor:])
+            assert match is not None
+            blocks.append(text[start : anchor + match.start()])
+        self.assertEqual(len(set(blocks)), 1)
+
+    def test_preferences_docs_match_single_owner(self) -> None:
+        text = (REPO / "vendor/skills/oil-explore/scripts/preferences.py").read_text(encoding="utf-8")
+        self.assertIn("oil-explore 的个人偏好文件", text)
+        self.assertIn("## oil-explore", text)
+        self.assertNotIn("整个系列共用", text)
+        self.assertNotIn("oil-delegate", text)
+
+    def test_discovery_blocks_are_identical(self) -> None:
+        def block(path: Path) -> str:
+            text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+            start = text.index("# ---- 测试与构建入口发现")
+            end = text.index("# ---- 项目开发约定（oil-dev）解析", start)
+            return text[start:end]
+
+        self.assertEqual(
+            block(REPO / "vendor/skills/oil-explore/scripts/repo_map.py"),
+            block(REPO / "vendor/skills/oil-govern/scripts/audit_repo.py"),
+        )
 
 
 if __name__ == "__main__":

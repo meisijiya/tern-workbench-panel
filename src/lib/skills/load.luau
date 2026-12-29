@@ -103,10 +103,6 @@ function M.load(state: State, cwd: string?)
 				for _, entry in ipairs(parsed.entries) do
 					table.insert(state.builtinOrder, entry.name)
 				end
-				local labelByGroup: { [string]: string } = {}
-				for _, group in ipairs(extra.GROUPS) do
-					labelByGroup[group.id] = group.label
-				end
 				for _, entry in ipairs(parsed.entries) do
 					if not have[entry.name] then
 						local dir = pluginDir .. "/vendor/skills/" .. entry.name
@@ -115,7 +111,7 @@ function M.load(state: State, cwd: string?)
 						if ok and type(text) == "string" then
 							local sk = skills.parseSkill(dir, skPath, text)
 							if sk then
-								local label = labelByGroup[entry.group] or entry.group
+								local label = extra.labelFor(entry.group)
 								sk.origin = label
 								sk.category = label
 								sk.builtin = true
@@ -129,6 +125,8 @@ function M.load(state: State, cwd: string?)
 						else
 							tern.log.warn("skills", "builtin skill missing: " .. skPath)
 						end
+					else
+						tern.log.warn("skills", "builtin skill skipped: name already exists: " .. entry.name)
 					end
 				end
 			end

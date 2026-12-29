@@ -3,6 +3,7 @@
   "skills": [
     {
       "name": "blast-radius",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/blast-radius",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "pstack/skills/blast-radius",
@@ -13,6 +14,7 @@
     },
     {
       "name": "verify-this",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/verify-this",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/verify-this",
@@ -23,6 +25,7 @@
     },
     {
       "name": "correct",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/correct",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "pstack/skills/correct",
@@ -33,6 +36,7 @@
     },
     {
       "name": "benchmark-checklist",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/benchmark-checklist",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "pstack/skills/benchmark-checklist",
@@ -43,6 +47,7 @@
     },
     {
       "name": "unslop",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/unslop",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "pstack/skills/unslop",
@@ -53,6 +58,7 @@
     },
     {
       "name": "why",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/why",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "pstack/skills/why",
@@ -63,6 +69,7 @@
     },
     {
       "name": "technical-writing",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/technical-writing",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "pstack/skills/technical-writing",
@@ -73,6 +80,7 @@
     },
     {
       "name": "thermo-nuclear-code-quality-review",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/thermo-nuclear-code-quality-review",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/thermo-nuclear-code-quality-review",
@@ -83,6 +91,7 @@
     },
     {
       "name": "deslop",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/deslop",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/deslop",
@@ -93,6 +102,7 @@
     },
     {
       "name": "control-ui",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/control-ui",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/control-ui",
@@ -103,6 +113,7 @@
     },
     {
       "name": "control-cli",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/control-cli",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/control-cli",
@@ -113,6 +124,7 @@
     },
     {
       "name": "pr-review-canvas",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/pr-review-canvas",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/pr-review-canvas",
@@ -123,6 +135,7 @@
     },
     {
       "name": "check-compiler-errors",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/check-compiler-errors",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/check-compiler-errors",
@@ -133,6 +146,7 @@
     },
     {
       "name": "fix-ci",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/fix-ci",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/fix-ci",
@@ -143,6 +157,7 @@
     },
     {
       "name": "loop-on-ci",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/loop-on-ci",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/loop-on-ci",
@@ -153,6 +168,7 @@
     },
     {
       "name": "fix-merge-conflicts",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/fix-merge-conflicts",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/fix-merge-conflicts",
@@ -163,6 +179,7 @@
     },
     {
       "name": "get-pr-comments",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/get-pr-comments",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/get-pr-comments",
@@ -173,6 +190,7 @@
     },
     {
       "name": "make-pr-easy-to-review",
+      "source": "https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/cursor-team-kit/skills/make-pr-easy-to-review",
       "group": "cursor",
       "repo": "cursor/plugins",
       "path": "cursor-team-kit/skills/make-pr-easy-to-review",
@@ -183,6 +201,7 @@
     },
     {
       "name": "oil-explore",
+      "source": "https://github.com/oil-oil/oil-dev-skills/tree/f27d042afea561b67231034894e18c2b568d4b25/skills/oil-explore",
       "group": "oil",
       "repo": "oil-oil/oil-dev-skills",
       "path": "skills/oil-explore",
@@ -193,6 +212,7 @@
     },
     {
       "name": "oil-refactor",
+      "source": "https://github.com/oil-oil/oil-dev-skills/tree/f27d042afea561b67231034894e18c2b568d4b25/skills/oil-refactor",
       "group": "oil",
       "repo": "oil-oil/oil-dev-skills",
       "path": "skills/oil-refactor",
@@ -203,6 +223,7 @@
     },
     {
       "name": "oil-govern",
+      "source": "https://github.com/oil-oil/oil-dev-skills/tree/f27d042afea561b67231034894e18c2b568d4b25/skills/oil-govern",
       "group": "oil",
       "repo": "oil-oil/oil-dev-skills",
       "path": "skills/oil-govern",
@@ -213,6 +234,7 @@
     },
     {
       "name": "oil-skill-creator",
+      "source": "https://github.com/oil-oil/oil-skill-creator/tree/445f902716feedac666ff9623ae3240090d4d0fe",
       "group": "oil",
       "repo": "oil-oil/oil-skill-creator",
       "path": ".",

@@ -43,7 +43,29 @@ assert_has() {
 	if printf '%s' "$out" | grep -qF -- "$needle"; then
 		return 0
 	fi
-	if [ -n "$alt" ] && printf '%s' "$out" | grep -qF -- "$alt"; then
+	if [ -n "$alt" ] && printf '%s' "$out" | python -c '
+import json, sys
+want = sys.argv[1]
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+if isinstance(d, dict):
+    roots = d.get("tree") or d.get("nodes")
+    if roots is None:
+        roots = [d]
+else:
+    roots = d
+stack = list(roots or [])
+while stack:
+    n = stack.pop(0)
+    if not isinstance(n, dict):
+        continue
+    if n.get("text") == want:
+        sys.exit(0)
+    stack.extend(n.get("children") or [])
+sys.exit(1)
+' "$alt"; then
 		return 0
 	fi
 	echo "  FAIL [$what] 没找到：$needle"

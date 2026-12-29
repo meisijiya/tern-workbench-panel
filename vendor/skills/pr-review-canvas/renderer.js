@@ -92,8 +92,10 @@ function renderDiff(target, diffInput) {
   var lines = toLines(diffInput);
   if (!lines.length) { el.innerHTML = '<div style="padding:12px;color:#777;font-size:12px;">No diff data</div>'; return; }
 
+  var seenHunk = false;
   var filtered = lines.filter(function(l) {
-    if (l.startsWith('--- ') || l.startsWith('+++ ') || l.startsWith('@@') || l.startsWith('diff ')) return true;
+    if (l.startsWith('@@')) { seenHunk = true; return true; }
+    if (!seenHunk && (l.startsWith('--- ') || l.startsWith('+++ ') || l.startsWith('diff '))) return true;
     return !isImport(l);
   });
 
@@ -114,14 +116,14 @@ function renderDiff(target, diffInput) {
   }
 
   var dels = [], adds = [], parsed = [];
-  var oL = 0, nL = 0, pD = false, pA = false;
+  var oL = 0, nL = 0, pD = false, pA = false, insideHunk = false;
   for (var pi = 0; pi < wsOut.length; pi++) {
     var line = wsOut[pi];
-    if (line.startsWith('--- ') || line.startsWith('+++ ') || line.startsWith('diff ')) continue;
+    if (!insideHunk && (line.startsWith('--- ') || line.startsWith('+++ ') || line.startsWith('diff '))) continue;
     if (line.startsWith('@@')) {
       var hm = line.match(/@@ -(\d+)(?:,\d+)? \+(\d+)/);
       if (hm) { oL = parseInt(hm[1]); nL = parseInt(hm[2]); }
-      parsed.push({ type: 'hunk', text: line }); pD = false; pA = false; continue;
+      parsed.push({ type: 'hunk', text: line }); pD = false; pA = false; insideHunk = true; continue;
     }
     if (line.startsWith('+')) {
       var ae = { type:'add', code:line.slice(1), newLine:nL, consecutive:pA, idx:parsed.length };

@@ -28,10 +28,10 @@ metadata:
 脚本默认只预览，文件写入必须显式传 `--write`：
 
 ```text
-<python> <oil-skill-creator>/scripts/version_skill.py <skill-path> --initial 1.0.0
-<python> <oil-skill-creator>/scripts/version_skill.py <skill-path> --initial 1.0.0 --write
-<python> <oil-skill-creator>/scripts/version_skill.py <skill-path> --bump patch
-<python> <oil-skill-creator>/scripts/version_skill.py <skill-path> --bump patch --write
+<python> "$SKILL_DIR"/scripts/version_skill.py <skill-path> --initial 1.0.0
+<python> "$SKILL_DIR"/scripts/version_skill.py <skill-path> --initial 1.0.0 --write
+<python> "$SKILL_DIR"/scripts/version_skill.py <skill-path> --bump patch
+<python> "$SKILL_DIR"/scripts/version_skill.py <skill-path> --bump patch --write
 ```
 
 `--initial` 只适用于尚无版本的 Skill；`--bump` 要求已有有效版本，并自动将较低位归零。两种操作都不会覆盖 Skill 正文、自动提交 Git、创建标签或发布远端版本。写入后运行 Skill 校验和仓库自己的检查。

@@ -1,11 +1,11 @@
 ---
 name: make-pr-easy-to-review
-description: Prepare PRs for review by cleaning noisy history, improving PR descriptions, and adding reviewer guidance without changing code behavior. Use for "make this easy to review", "tidy this PR", "clean up commits", or "annotate the diff".
+description: "Prepare PRs for review by cleaning noisy history, improving PR descriptions, and adding reviewer guidance. Use for \"make this easy to review\", \"tidy this PR\", \"clean up commits\", or \"annotate the diff\"; use pr to draft a new PR body."
 ---
 
 # Make PR Easy to Review
 
-Prepare a PR so a reviewer can quickly understand the intent, important files, and risk. The default goal is reviewability without behavior changes.
+Prepare a PR so a reviewer can quickly understand the intent, important files, and risk. Leave code behavior unchanged unless the reviewability problem is a real bug.
 
 ## Workflow
 
@@ -21,8 +21,8 @@ Only rewrite history when the user asks for it or agrees to the plan. Before rew
 
 ```bash
 gh pr view <PR> --json title,headRefName,baseRefName,state,commits
-git fetch origin <headRefName> <baseRefName>
-ORIGINAL_TREE=$(git rev-parse origin/<headRefName>^{tree})
+git fetch origin refs/pull/<PR>/head:refs/remotes/origin/pr/<PR> <baseRefName>
+ORIGINAL_TREE=$(git rev-parse refs/remotes/origin/pr/<PR>^{tree})
 ```
 
 Good commit groupings usually follow dependency order:
@@ -38,7 +38,7 @@ After rewriting, verify content identity:
 ```bash
 echo "Original tree: $ORIGINAL_TREE"
 echo "Current tree:  $(git rev-parse HEAD^{tree})"
-git diff origin/<headRefName> --stat
+git diff refs/remotes/origin/pr/<PR> --stat
 ```
 
 Do not push if the tree changed unintentionally.
@@ -54,6 +54,6 @@ When code behavior should stay untouched, prefer PR description and review notes
 
 ## Guardrails
 
-- Never hide meaningful behavior changes inside "cleanup".
-- Do not bypass hooks unless the user explicitly asks.
-- If the PR is too large to make reviewable with notes, recommend splitting instead of polishing around the problem.
+- Keep every meaningful behavior change explicit in the PR description and review notes; never hide it inside "cleanup".
+- Keep git hooks active; bypass a hook only when the user explicitly asks.
+- If the PR is too large to make reviewable with notes, recommend splitting it.

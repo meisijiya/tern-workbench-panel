@@ -152,6 +152,7 @@ for tab in data.get("tabs", []):
         print(tab.get("title") or "")
         break
 ' 2>/dev/null | tr -d '\r' || true)"
+	# 新建会话的标签标题可能是会话名，也可能是目录名；两者之一即已切到本会话。
 	[ "$active" = "$expected" ] || [ "$active" = "$smoke_session" ] && break
 	sleep 0.25
 done

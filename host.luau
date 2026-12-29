@@ -439,16 +439,8 @@ local function cachedPackRoot(id: string, home: string?): string?
 	return nil
 end
 
-local function slash(path: string): string
-	local s = (path or ""):gsub("\\", "/")
-	if s ~= "/" then
-		s = s:gsub("/+$", "")
-	end
-	return s
-end
-
 local function skillSource(name: string): string
-	return slash(tostring(tern.plugin.dir)) .. "/vendor/skills/" .. name
+	return enable.normalizePath(tostring(tern.plugin.dir), false) .. "/vendor/skills/" .. name
 end
 
 local function skillsTargetRoot(): string?
@@ -456,7 +448,20 @@ local function skillsTargetRoot(): string?
 	if not home or home == "" then
 		return nil
 	end
-	return slash(home) .. "/.omp/agent/skills"
+	return enable.normalizePath(home, false) .. "/.omp/agent/skills"
+end
+
+--- 其它 omp 用户级技能目录：这些路径下的同名副本也会被 omp 识别。
+local function skillsAltRoots(): { string }
+	local home = paths.home()
+	if not home or home == "" then
+		return {}
+	end
+	local normHome = enable.normalizePath(home, false)
+	return {
+		normHome .. "/.agents/skills",
+		normHome .. "/.claude/skills",
+	}
 end
 
 --- 内置技能名按 manifest 顺序，以 load.luau 的 state.builtin 为唯一来源。
@@ -486,6 +491,20 @@ local function packSkillNames(pack: packs.Pack): { string }
 	return {}
 end
 
+local function packBuiltinNames(state: State, pack: packs.Pack): { string }
+	local inPack: { [string]: boolean } = {}
+	for _, name in ipairs(packSkillNames(pack)) do
+		inPack[name] = true
+	end
+	local out: { string } = {}
+	for _, name in ipairs(builtinNames(state)) do
+		if inPack[name] then
+			table.insert(out, name)
+		end
+	end
+	return out
+end
+
 --- 探外部技能包：登记里查得到就按 installPath 探；外部技能按发现链找本机副本。
 --- 内置包直接读 manifest 条目与当前链接状态，不探测本机目录。
 --- 只读，不联网：待更新检查由显式的刷新触发。
@@ -508,20 +527,14 @@ local function loadPacks(state: State, cx: BlockCx)
 	end
 	for _, pack in ipairs(packs.PACKS) do
 		if pack.builtin then
-			local packSet: { [string]: boolean } = {}
-			for _, name in ipairs(packSkillNames(pack)) do
-				packSet[name] = true
-			end
 			local skillStates: { packs.BuiltinSkillState } = {}
-			for _, name in ipairs(builtinNames(state)) do
-				if packSet[name] then
-					local entry = state.builtin[name]
-					table.insert(skillStates, {
-						name = name,
-						baseCommit = entry.baseCommit,
-						status = state.skillStatus[name] or "unknown",
-					})
-				end
+			for _, name in ipairs(packBuiltinNames(state, pack)) do
+				local entry = state.builtin[name]
+				table.insert(skillStates, {
+					name = name,
+					baseCommit = entry.baseCommit,
+					status = state.skillStatus[name] or "unknown",
+				})
 			end
 			table.insert(out, packs.builtinState(pack, skillStates))
 		else
@@ -680,6 +693,7 @@ foreach($n in $names){
     Write-Output ($n + [char]9 + $kind + [char]9 + [string]$t)
   }
 }
+exit 0
 ]]
 		local opts = {
 			env = {
@@ -699,6 +713,7 @@ for name in "$@"; do
     printf '%s\tsymlink\t%s\n' "$name" "$t"
   fi
 done
+exit 0
 ]]
 	local argv: { string } = { "sh", "-c", script, "sh", root }
 	for _, name in ipairs(names) do
@@ -727,12 +742,42 @@ local function probeLinks(root: string, names: { string }, cb: (boolean, { [stri
 	end)
 end
 
+--- 探测其它 omp 技能目录中的链接（含断链）占用。
+local function probeAltOccupied(
+	altRoots: { string },
+	names: { string },
+	cb: (boolean, { [string]: boolean }?, string?) -> ()
+)
+	local occupied: { [string]: boolean } = {}
+	local index = 0
+	local function step()
+		index += 1
+		if index > #altRoots then
+			cb(true, occupied, nil)
+			return
+		end
+		probeLinks(altRoots[index], names, function(ok, links, err)
+			if not ok then
+				cb(false, nil, err)
+				return
+			end
+			for name in pairs(links or {}) do
+				occupied[name] = true
+			end
+			step()
+		end)
+	end
+	step()
+end
+
 --- 由探测结果与 KV 计算每个内置技能的状态；路径存在性检查失败返回 nil。
 local function computeStatuses(
 	root: string,
+	altRoots: { string },
 	names: { string },
 	links: { [string]: enable.ProbeEntry },
-	kv: enable.KV
+	kv: enable.KV,
+	altLinks: { [string]: boolean }
 ): ({ [string]: string }?, string?)
 	local statuses: { [string]: string } = {}
 	for _, name in ipairs(names) do
@@ -746,15 +791,28 @@ local function computeStatuses(
 			statuses[name] = "unknown"
 		else
 			local link = links[name]
-			statuses[name] = enable.classify({
+			local primary = enable.classify({
 				name = name,
 				source = skillSource(name),
 				exists = exists == true,
 				linkTarget = if link then link.target else nil,
-				linkKind = if link then link.kind else nil,
 				registered = kv.links[name],
 				probeOk = true,
 			}, IS_WINDOWS)
+			local altOccupied = altLinks[name] == true
+			if not altOccupied then
+				for _, altRoot in ipairs(altRoots) do
+					local okAlt, altExists = pcall(tern.fs.exists, altRoot .. "/" .. name)
+					if not okAlt then
+						return nil, "无法检查路径：" .. tostring(altExists)
+					end
+					if altExists == true then
+						altOccupied = true
+						break
+					end
+				end
+			end
+			statuses[name] = enable.combineStatus(primary, altOccupied)
 		end
 	end
 	return statuses, nil
@@ -801,6 +859,7 @@ end
 local function refreshSkillProbe(state: State, cx: BlockCx, onDone: ((boolean) -> ())?)
 	local names = builtinNames(state)
 	local root = skillsTargetRoot()
+	local altRoots = skillsAltRoots()
 	if not root or #names == 0 then
 		for _, name in ipairs(names) do
 			state.skillStatus[name] = "unknown"
@@ -830,27 +889,41 @@ local function refreshSkillProbe(state: State, cx: BlockCx, onDone: ((boolean) -
 			cx:render()
 			return
 		end
-		local kv = readSkillsKV()
-		local statuses, cerr = computeStatuses(root, names, links, kv)
-		if not statuses then
-			for _, name in ipairs(names) do
-				state.skillStatus[name] = "unknown"
+		probeAltOccupied(altRoots, names, function(altOk, altLinks, altErr)
+			if not altOk or not altLinks then
+				for _, name in ipairs(names) do
+					state.skillStatus[name] = "unknown"
+				end
+				tern.log.warn("skills", "skill probe failed: " .. tostring(altErr))
+				if onDone then
+					onDone(false)
+				end
+				loadPacks(state, cx)
+				cx:render()
+				return
 			end
-			tern.log.warn("skills", "skill probe failed: " .. tostring(cerr))
+			local kv = readSkillsKV()
+			local statuses, cerr = computeStatuses(root, altRoots, names, links, kv, altLinks)
+			if not statuses then
+				for _, name in ipairs(names) do
+					state.skillStatus[name] = "unknown"
+				end
+				tern.log.warn("skills", "skill probe failed: " .. tostring(cerr))
+				if onDone then
+					onDone(false)
+				end
+				loadPacks(state, cx)
+				cx:render()
+				return
+			end
+			state.skillStatus = statuses
+			writeSkillsKV(reconcileKV(kv, statuses, links, names))
 			if onDone then
-				onDone(false)
+				onDone(true)
 			end
 			loadPacks(state, cx)
 			cx:render()
-			return
-		end
-		state.skillStatus = statuses
-		writeSkillsKV(reconcileKV(kv, statuses, links, names))
-		if onDone then
-			onDone(true)
-		end
-		loadPacks(state, cx)
-		cx:render()
+		end)
 	end)
 end
 
@@ -965,8 +1038,80 @@ unlink "$p"
 	end)
 end
 
---- 按 enable.plan 执行启停：冲突/unknown 永不触碰；组级与全部继续处理剩余项。
-local function applySkillPlan(state: State, cx: BlockCx, names: { string }, wantEnable: boolean)
+--- 显式接管/卸载时删除目标路径：链接只删链接本身，真实目录递归删除；路径不存在视为成功。
+local function removeSkillPath(path: string, cb: (boolean, string?) -> ())
+	local argv: { string }
+	local opts: any = {}
+	if IS_WINDOWS then
+		local ps = [[
+$ErrorActionPreference='Stop'
+try {
+  $p=$env:TWP_PATH
+  $item=Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+  if($null -eq $item){ exit 0 }
+  $lt=$item.LinkType
+  if($lt -eq 'Junction' -or $lt -eq 'SymbolicLink'){
+    if($item.PSIsContainer){ [System.IO.Directory]::Delete($p, $false) } else { [System.IO.File]::Delete($p) }
+  } else {
+    Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop
+  }
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}
+]]
+		argv = { "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps }
+		opts = { env = { TWP_PATH = path } }
+	else
+		local script = [[
+p=$1
+if [ -L "$p" ]; then
+  unlink "$p" || exit 1
+elif [ -e "$p" ]; then
+  rm -rf -- "$p" || exit 1
+fi
+]]
+		argv = { "sh", "-c", script, "sh", path }
+	end
+	startProcess(argv, opts, function(result, launchErr)
+		if launchErr then
+			if IS_WINDOWS then
+				cb(false, "无法调用 PowerShell")
+			else
+				cb(false, launchErr)
+			end
+			return
+		end
+		if result == nil or result.status ~= 0 then
+			cb(false, processReason(result, nil))
+			return
+		end
+		cb(true, nil)
+	end)
+end
+
+local function removeSkillPaths(paths: { string }, cb: (boolean, string?) -> ())
+	local index = 0
+	local function step()
+		index += 1
+		if index > #paths then
+			cb(true, nil)
+			return
+		end
+		local path = paths[index]
+		removeSkillPath(path, function(ok, err)
+			if not ok then
+				cb(false, path .. "：" .. (err or "删除失败"))
+				return
+			end
+			step()
+		end)
+	end
+	step()
+end
+
+--- 按 enable.plan 执行启停：默认冲突/unknown 跳过；显式接管时 conflict 走 takeover/uninstall。
+local function applySkillPlan(state: State, cx: BlockCx, names: { string }, wantEnable: boolean, allowConflict: boolean?)
 	if state.linkBusy then
 		state.message = "技能启停：正在处理中，请稍后再试"
 		cx:render()
@@ -983,14 +1128,15 @@ local function applySkillPlan(state: State, cx: BlockCx, names: { string }, want
 		cx:render()
 		return
 	end
+	local altRoots = skillsAltRoots()
 	local statuses = state.skillStatus
-	local items = enable.plan(names, statuses, wantEnable)
+	local items = enable.plan(names, statuses, wantEnable, allowConflict)
 	local single = #names == 1
 	local verb = if wantEnable then "启用" else "停用"
-	local counts = { ok = 0, skipped = 0, failed = 0 }
+	local counts = { ok = 0, skipped = 0, failed = 0, uninstalled = 0 }
 	local hasRunnable = false
 	for _, item in ipairs(items) do
-		if item.action == "create" or item.action == "replace" or item.action == "remove" then
+		if item.action == "create" or item.action == "replace" or item.action == "remove" or item.action == "takeover" or item.action == "uninstall" then
 			hasRunnable = true
 		end
 	end
@@ -1030,7 +1176,12 @@ local function applySkillPlan(state: State, cx: BlockCx, names: { string }, want
 	finish = function()
 		state.linkBusy = false
 		if not single then
-			local doneVerb = if wantEnable then "已启用" else "已停用"
+			local doneVerb = "已停用"
+			if wantEnable then
+				doneVerb = "已启用"
+			elseif counts.ok > 0 and counts.uninstalled == counts.ok then
+				doneVerb = "已卸载"
+			end
 			local summary = string.format("技能启停：%s %d、跳过/冲突 %d、失败 %d", doneVerb, counts.ok, counts.skipped, counts.failed)
 			if counts.failed > 0 and lastFailure and lastFailure ~= "" then
 				summary ..= "；" .. lastFailure
@@ -1050,10 +1201,19 @@ local function applySkillPlan(state: State, cx: BlockCx, names: { string }, want
 		end
 	end
 
-	local function succeedItem(name: string)
+	local function succeedItem(name: string, action: string)
 		counts.ok += 1
+		if action == "uninstall" then
+			counts.uninstalled += 1
+		end
 		if single then
-			state.message = (if wantEnable then "已启用技能：" else "已停用技能：") .. name
+			if action == "takeover" then
+				state.message = "已接管并启用技能：" .. name
+			elseif action == "uninstall" then
+				state.message = "已卸载已安装副本：" .. name
+			else
+				state.message = (if wantEnable then "已启用技能：" else "已停用技能：") .. name
+			end
 		end
 	end
 
@@ -1092,33 +1252,44 @@ local function applySkillPlan(state: State, cx: BlockCx, names: { string }, want
 							end
 							return
 						end
-						local kvNow = readSkillsKV()
-						local newStatuses, cerr = computeStatuses(root, allNames, links, kvNow)
-						if not newStatuses then
-							failItem(name, cerr or "状态计算失败")
+						probeAltOccupied(altRoots, allNames, function(altOk, altLinks, altErr)
+							if not altOk or not altLinks then
+								failItem(name, altErr or "探测失败")
+								if single then
+									finish()
+								else
+									nextItem()
+								end
+								return
+							end
+							local kvNow = readSkillsKV()
+							local newStatuses, cerr = computeStatuses(root, altRoots, allNames, links, kvNow, altLinks)
+							if not newStatuses then
+								failItem(name, cerr or "状态计算失败")
+								if single then
+									finish()
+								else
+									nextItem()
+								end
+								return
+							end
+							local actual = newStatuses[name]
+							local desired = if wantEnable then "enabled" else "absent"
+							-- 无论成功失败都记录探测到的真实状态（例如 stale 替换中途失败后目标可能已消失）
+							state.skillStatus = newStatuses
+							if actual == desired then
+								writeSkillsKV(reconcileKV(kvNow, newStatuses, links, allNames))
+								succeedItem(name, action)
+							else
+								-- 失败不写 KV，保留真实探测状态供下一次操作判定
+								failItem(name, enable.statusLabel(actual))
+							end
 							if single then
 								finish()
 							else
 								nextItem()
 							end
-							return
-						end
-						local actual = newStatuses[name]
-						local desired = if wantEnable then "enabled" else "absent"
-						-- 无论成功失败都记录探测到的真实状态（例如 stale 替换中途失败后目标可能已消失）
-						state.skillStatus = newStatuses
-						if actual == desired then
-							writeSkillsKV(reconcileKV(kvNow, newStatuses, links, allNames))
-							succeedItem(name)
-						else
-							-- 失败不写 KV，保留真实探测状态供下一次操作判定
-							failItem(name, enable.statusLabel(actual))
-						end
-						if single then
-							finish()
-						else
-							nextItem()
-						end
+						end)
 					end)
 				end
 
@@ -1135,7 +1306,7 @@ local function applySkillPlan(state: State, cx: BlockCx, names: { string }, want
 					recheck()
 				end
 
-				if action ~= "remove" and not sourceExists(name) then
+				if (action == "create" or action == "replace" or action == "takeover") and not sourceExists(name) then
 					afterStep(false, "vendor 源不存在：" .. skillSource(name))
 					return
 				end
@@ -1173,6 +1344,31 @@ local function applySkillPlan(state: State, cx: BlockCx, names: { string }, want
 						end
 						createLink(dest, skillSource(name), afterStep)
 					end)
+					return
+				elseif action == "takeover" then
+					local paths = { dest }
+					for _, altRoot in ipairs(altRoots) do
+						table.insert(paths, altRoot .. "/" .. name)
+					end
+					removeSkillPaths(paths, function(remOk, remErr)
+						if not remOk then
+							afterStep(false, "卸载冲突失败：" .. (remErr or "删除失败"))
+							return
+						end
+						local okMk, errMk = ensureTargetRoot(root)
+						if not okMk then
+							afterStep(false, errMk)
+							return
+						end
+						createLink(dest, skillSource(name), afterStep)
+					end)
+					return
+				elseif action == "uninstall" then
+					local paths = { dest }
+					for _, altRoot in ipairs(altRoots) do
+						table.insert(paths, altRoot .. "/" .. name)
+					end
+					removeSkillPaths(paths, afterStep)
 					return
 				end
 				index += 1
@@ -3096,6 +3292,53 @@ tern.block.define(BLOCK_ID, {
 			applySkillPlan(state, cx, { name }, false)
 			return
 		end
+		if string.sub(act, 1, 15) == "takeover-skill:" then
+			local name = string.sub(act, 16)
+			if state.builtin[name] == nil then
+				state.message = "未知内置技能：" .. name
+				return
+			end
+			applySkillPlan(state, cx, { name }, true, true)
+			return
+		end
+		if string.sub(act, 1, 16) == "uninstall-skill:" then
+			local name = string.sub(act, 17)
+			if state.builtin[name] == nil then
+				state.message = "未知内置技能：" .. name
+				return
+			end
+			applySkillPlan(state, cx, { name }, false, true)
+			return
+		end
+		if string.sub(act, 1, 14) == "takeover-pack:" then
+			local pack = packs.byId(string.sub(act, 15))
+			if not pack or not pack.builtin then
+				state.message = "没有这个内置技能包"
+				return
+			end
+			applySkillPlan(state, cx, packBuiltinNames(state, pack), true, true)
+			return
+		end
+		if string.sub(act, 1, 25) == "uninstall-pack-conflicts:" then
+			local pack = packs.byId(string.sub(act, 26))
+			if not pack or not pack.builtin then
+				state.message = "没有这个内置技能包"
+				return
+			end
+			local names: { string } = {}
+			for _, name in ipairs(packBuiltinNames(state, pack)) do
+				if (state.skillStatus[name] or "unknown") == "conflict" then
+					table.insert(names, name)
+				end
+			end
+			if #names == 0 then
+				state.message = "没有可卸载的冲突副本"
+				cx:render()
+				return
+			end
+			applySkillPlan(state, cx, names, false, true)
+			return
+		end
 		if string.sub(act, 1, 12) == "enable-pack:" or string.sub(act, 1, 13) == "disable-pack:" then
 			local enablePack = string.sub(act, 1, 1) == "e"
 			local id = string.sub(act, if enablePack then 13 else 14)
@@ -3104,17 +3347,7 @@ tern.block.define(BLOCK_ID, {
 				state.message = "没有这个内置技能包"
 				return
 			end
-			local packSet: { [string]: boolean } = {}
-			for _, name in ipairs(packSkillNames(pack)) do
-				packSet[name] = true
-			end
-			local names: { string } = {}
-			for _, name in ipairs(builtinNames(state)) do
-				if packSet[name] then
-					table.insert(names, name)
-				end
-			end
-			applySkillPlan(state, cx, names, enablePack)
+			applySkillPlan(state, cx, packBuiltinNames(state, pack), enablePack)
 			return
 		end
 		if act == "enable-all-skills" then

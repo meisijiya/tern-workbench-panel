@@ -551,6 +551,54 @@ CONFIG = Path(os.environ.get("SAMPLE_SKILL_CONFIG", Path.home() / ".sample-skill
                 {item.code for item in en_report.warnings},
             )
 
+    def test_user_invoked_description_is_a_human_summary_without_trigger_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            skill = make_valid_skill(Path(temporary))
+            (skill / "SKILL.md").write_text(
+                "---\nname: sample-skill\ndescription: 解释决策为何如此设计。\ndisable-model-invocation: true\n---\n\n# sample-skill\n\n读取 [规则](references/rules.md)，运行 `scripts/run.py`，交付结果。\n",
+                encoding="utf-8",
+            )
+            report = audit_skill(skill, weak_model=True)
+            codes = {item.code for item in report.diagnostics}
+            self.assertNotIn("frontmatter.unexpected-key", codes)
+            self.assertNotIn("trigger.positive-boundary", codes)
+            self.assertNotIn("trigger.negative-boundary", codes)
+            self.assertTrue(report.passed(strict=True), report.to_dict(strict=True))
+
+    def test_user_invoked_description_with_trigger_list_warns(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            skill = make_valid_skill(Path(temporary))
+            (skill / "SKILL.md").write_text(
+                "---\nname: sample-skill\ndescription: 处理固定任务。当用户要求时使用；普通问答不要触发。\ndisable-model-invocation: true\n---\n\n# sample-skill\n\n读取 [规则](references/rules.md)，运行 `scripts/run.py`，交付结果。\n",
+                encoding="utf-8",
+            )
+            report = audit_skill(skill)
+            codes = {item.code for item in report.warnings}
+            self.assertIn("description.user-invoked-trigger", codes)
+            self.assertIn("description.user-invoked-boundary", codes)
+
+    def test_user_invoked_flag_must_be_boolean(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            skill = make_valid_skill(Path(temporary))
+            (skill / "SKILL.md").write_text(
+                "---\nname: sample-skill\ndescription: 解释决策为何如此设计。\ndisable-model-invocation: yes\n---\n\n# sample-skill\n\n解释决策。\n",
+                encoding="utf-8",
+            )
+            report = audit_skill(skill)
+            self.assertIn("frontmatter.invocation-invalid", {item.code for item in report.errors})
+
+    def test_model_invoked_description_still_checks_trigger_boundaries(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            skill = make_valid_skill(Path(temporary))
+            (skill / "SKILL.md").write_text(
+                "---\nname: sample-skill\ndescription: 解释决策为何如此设计。\n---\n\n# sample-skill\n\n解释决策。\n",
+                encoding="utf-8",
+            )
+            report = audit_skill(skill)
+            codes = {item.code for item in report.warnings}
+            self.assertIn("trigger.positive-boundary", codes)
+            self.assertIn("trigger.negative-boundary", codes)
+
 
 if __name__ == "__main__":
     unittest.main()
