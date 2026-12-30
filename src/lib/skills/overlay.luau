@@ -64,6 +64,9 @@ function M.view(state: State): Node
 				if summary then
 					table.insert(body, ui.text(ui.span(summary, "strong")))
 				end
+				if not s.builtin then
+					table.insert(body, ui.text(ui.span("来源：" .. s.origin, "muted")))
+				end
 			end
 			if s.description and s.description ~= "" then
 				table.insert(body, ui.text(ui.span(s.description, "muted")))

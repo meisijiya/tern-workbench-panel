@@ -1,10 +1,11 @@
 --!strict
--- 技能发现与归组：Matt 包 + cursor/plugins 的独立技能，按泳道排序。
+-- 技能发现与归组：Matt 包 + cursor/plugins 的独立技能 + 已装单技能包，产出双轴泳道。
 -- 只读探测，不安装、不升级。
 
 local builtin = require("./builtin")
 local extra = require("./extra")
 local lanes = require("./lanes")
+local packs = require("./packs")
 local paths = require("./paths")
 local skills = require("./skills")
 
@@ -15,32 +16,94 @@ export type State = {
 	hasSkills: boolean,
 	showHidden: boolean,
 	skills: { skills.Skill },
-	lanes: { lanes.Lane },
+	flowLanes: { lanes.Lane },
+	scenarioLanes: { lanes.Lane },
 	root: string?,
 	-- manifest 条目索引（name -> Entry）与顺序，宿主启停与包状态复用。
 	builtin: { [string]: builtin.Entry },
 	builtinOrder: { string },
 }
 
---- 按泳道顺序排平的技能表。
+--- 按 state.skills 顺序排平的技能表。
 function M.flat(state: State): { skills.Skill }
-	local byName: { [string]: skills.Skill } = {}
-	for _, s in ipairs(state.skills) do
-		byName[s.name] = s
-	end
 	local out: { skills.Skill } = {}
-	for _, lane in ipairs(state.lanes) do
-		for _, name in ipairs(lane.skills) do
-			local s = byName[name]
-			if s then
-				table.insert(out, s)
-			end
-		end
+	for _, s in ipairs(state.skills) do
+		table.insert(out, s)
 	end
 	return out
 end
 
---- 装填技能面板：Matt 包 + 随插件内置的 22 个技能（按 manifest 顺序），按泳道分组。
+--- 探测已安装的独立技能包，追加到 visible；缺装、找不到文档、解析失败都静默跳过。
+local function loadOptionalPacks(visible: { skills.Skill }, have: { [string]: boolean }, state: State, cwd: string?)
+	local home = paths.home()
+	local projectRoot = state.root or cwd
+	local registryText: any = nil
+	if home then
+		local ok, text = pcall(tern.fs.read, home .. "/.omp/plugins/installed_plugins.json")
+		if ok and type(text) == "string" then
+			registryText = text
+		end
+	end
+	for _, pack in ipairs(packs.PACKS) do
+		-- 跳过内置包与 Matt 包（Matt 由 resolvePackage 加载）
+		if pack.builtin == true or pack.id == "mattpocock" then
+			continue
+		end
+		if not pack.skillName and not pack.registryKey then
+			continue
+		end
+		local name = pack.skillName or pack.id
+		local roots: { string } = {}
+		if pack.skillName then
+			local hit = paths.findSkillDir({
+				home = home,
+				name = pack.skillName,
+				registryText = registryText,
+				registryKey = pack.registryKey,
+				projectRoot = projectRoot,
+				cachePrefix = pack.id .. "___",
+			})
+			if hit then
+				table.insert(roots, hit.root)
+			end
+		elseif pack.registryKey and registryText then
+			local entry = paths.parseRegistryEntry(registryText, pack.registryKey)
+			if entry and entry.installPath and entry.installPath ~= "" then
+				table.insert(roots, entry.installPath)
+			end
+		end
+		for _, root in ipairs(roots) do
+			local candidates = {
+				root .. "/SKILL.md",
+				root .. "/" .. name .. "/SKILL.md",
+				root .. "/skills/" .. name .. "/SKILL.md",
+				-- 目录名与技能名不一致的包（如 taste-skill/skills/taste-skill）
+				root .. "/skills/" .. pack.id .. "/SKILL.md",
+			}
+			for _, p in ipairs(candidates) do
+				local exists = false
+				pcall(function()
+					exists = tern.fs.exists(p) == true
+				end)
+				if exists then
+					local ok, text = pcall(tern.fs.read, p)
+					if ok and type(text) == "string" then
+						local dir = p:gsub("/SKILL%.md$", "")
+						local sk = skills.parseSkill(dir, p, text)
+						if sk and not have[sk.name] then
+							sk.origin = pack.title
+							have[sk.name] = true
+							table.insert(visible, sk)
+						end
+					end
+					break
+				end
+			end
+		end
+	end
+end
+
+--- 装填技能面板：Matt 包 + 随插件内置的 22 个技能（按 manifest 顺序）+ 已装单技能包，按双轴分组。
 --- 内置技能缺失或 manifest 无效时只记录 warning，不回退本机副本。
 function M.load(state: State, cwd: string?)
 	local rows: { skills.Skill } = {}
@@ -133,10 +196,13 @@ function M.load(state: State, cwd: string?)
 		end
 	end
 
+	loadOptionalPacks(visible, have, state, cwd)
+
 	state.hasSkills = #visible > 0
 	state.skillVersion = version
 	state.skills = visible
-	state.lanes = lanes.groupSkills(visible)
+	state.flowLanes = lanes.groupSkills("flow", visible)
+	state.scenarioLanes = lanes.groupSkills("scenario", visible)
 end
 
 return M

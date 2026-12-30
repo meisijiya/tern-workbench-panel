@@ -142,7 +142,9 @@ type State = {
 	skillsVersion: string?,
 	-- 技能面板
 	skills: { skills.Skill },
-	lanes: { lanes.Lane },
+	flowLanes: { lanes.Lane },
+	scenarioLanes: { lanes.Lane },
+	skillAxis: lanes.Axis,
 	-- 选中的技能名（列表用名字做行 id，鼠标点选与键盘移动共用）
 	skillSel: string?,
 	skillBody: string?,
@@ -347,7 +349,9 @@ local function blank(): State
 		folded = {},
 		overlay = nil,
 		skills = {},
-		lanes = {},
+		flowLanes = {},
+		scenarioLanes = {},
+		skillAxis = "flow",
 		skillSel = nil,
 		skillBody = nil,
 		showHidden = false,
@@ -3158,6 +3162,12 @@ tern.block.define(BLOCK_ID, {
 		local evId = type(ev.id) == "string" and ev.id or ""
 		local function idIs(key: string): boolean
 			return evId == key or string.sub(evId, -#key - 1) == "." .. key
+		end
+		if ev.ev == "select" and idIs("skillaxis") and type(ev.item) == "string" then
+			if ev.item == "flow" or ev.item == "scenario" then
+				state.skillAxis = ev.item :: lanes.Axis
+			end
+			return
 		end
 		if ev.ev == "scroll" then
 			local value = ev.value

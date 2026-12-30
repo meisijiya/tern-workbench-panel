@@ -98,11 +98,11 @@ bash test/e2e.sh --launch                             # 完整端到端，需要
 ## 代码入口
 
 - `host.luau`：块定义、状态、知识/任务板视图、事件路由；内置技能探测与链接启停入口。
-- `src/lib/skills/load.luau`：Matt 技能发现 + vendor manifest 内置技能加载、泳道归组。
+- `src/lib/skills/load.luau`：Matt 技能发现 + vendor manifest 内置技能加载 + 已装单技能包读取、双轴泳道归组。
 - `src/lib/skills/builtin.luau`：内置技能 manifest 解析（纯逻辑）。
 - `src/lib/skills/enable.luau`：启停状态判定、路径规范化、动作计划与探测输出解析（纯逻辑）。
 - `scripts/sync_skills.py`：维护者离线校验与上游三方合并同步（`--check` / `--sync`）。
-- `src/lib/skills/view.luau`：技能页泳道卡片。
+- `src/lib/skills/view.luau`：技能页双轴泳道卡片（开发流程 / 场景）。
 - `src/lib/skills/packs_view.luau`：技能包页。
 - `src/lib/skills/overlay.luau`：技能详情浮层。
 - `src/lib/skills/pack_overlay.luau`：技能包详情浮层。

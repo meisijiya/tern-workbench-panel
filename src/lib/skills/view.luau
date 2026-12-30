@@ -16,7 +16,9 @@ export type State = {
 	showHidden: boolean,
 	skillSel: string?,
 	skills: { skills.Skill },
-	lanes: { lanes.Lane },
+	flowLanes: { lanes.Lane },
+	scenarioLanes: { lanes.Lane },
+	skillAxis: lanes.Axis,
 	root: string?,
 	skillStatus: { [string]: string },
 }
@@ -45,11 +47,21 @@ function M.view(state: State): Node
 		ui.span(string.format("  %s · %d 个", state.skillVersion or "未知版本", #load.flat(state)), "muted"),
 	}))
 
+	local axis = if state.skillAxis == "scenario" then "scenario" else "flow"
+	local axisTabs = ui.node("tabs", {
+		key = "skillaxis",
+		variant = "segmented",
+		active = axis,
+		items = { { id = "flow", label = "开发流程" }, { id = "scenario", label = "场景" } },
+	})
+	table.insert(main, ui.node("row", { key = "skill-axis-row", gap = "sm" }, { axisTabs }))
+
+	local laneList = if axis == "scenario" then state.scenarioLanes else state.flowLanes
 	local byName: { [string]: skills.Skill } = {}
 	for _, s in ipairs(state.skills) do
 		byName[s.name] = s
 	end
-	for i, lane in ipairs(state.lanes) do
+	for i, lane in ipairs(laneList) do
 		if #lane.skills == 0 then
 			continue
 		end
@@ -88,11 +100,12 @@ function M.view(state: State): Node
 			end
 		end
 		local lp: { [string]: any } = list.p or {}
-		lp.key = SKILL_LIST .. "_" .. tostring(i)
+		lp.key = SKILL_LIST .. "_" .. axis .. "_" .. tostring(i)
 		lp.selected = state.skillSel
 		lp.empty = { ui.span("空", "muted") }
 		list.p = lp
-		table.insert(main, ui.card(ui.span(lane.title, "strong"), {
+		local title = if lane.id == "side" or lane.id == "other" then lane.title else string.format("%d · %s", i, lane.title)
+		table.insert(main, ui.card(ui.span(title, "strong"), {
 			ui.text(ui.span(lane.hint, "muted")),
 			list,
 		}, {

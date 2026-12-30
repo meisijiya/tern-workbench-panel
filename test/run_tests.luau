@@ -539,26 +539,10 @@ local function checkSkillCatalog()
 		check(extra.summaryFor(name) ~= nil, "skills oil summary " .. name)
 	end
 
-	local lanesById: { [string]: typeof(lanes.LANES[1]) } = {}
-	for _, lane in ipairs(lanes.LANES) do
-		lanesById[lane.id] = lane
-	end
-	local cursorLane = lanesById["cursor"]
-	check(cursorLane ~= nil, "skills cursor lane exists")
-	if cursorLane ~= nil then
-		checkSameNames("skills cursor lane", cursorGroup.names, cursorLane.skills)
-	end
-
 	local cursorPack = packs.byId("cursor-plugins")
 	check(cursorPack ~= nil and cursorPack.skillNames ~= nil, "skills cursor pack exists")
 	if cursorPack ~= nil and cursorPack.skillNames ~= nil then
 		checkSameNames("skills cursor pack", cursorGroup.names, cursorPack.skillNames)
-	end
-
-	local oilLane = lanesById["oil"]
-	check(oilLane ~= nil, "skills oil lane exists")
-	if oilLane ~= nil then
-		checkSameNames("skills oil lane", oilGroup.names, oilLane.skills)
 	end
 
 	local oilPack = packs.byId("oil-dev-skills")
@@ -574,22 +558,97 @@ local function checkSkillCatalog()
 		checkSameNames("skills oil group", expected, oilGroup.names)
 	end
 
-	local grouped = lanes.groupSkills({
-		{ name = "verify-this" },
-		{ name = "oil-explore" },
-		{ name = "oil-skill-creator" },
-		{ name = "unknown-skill" },
-	})
-	local laneOfName: { [string]: string } = {}
-	for _, lane in ipairs(grouped) do
-		for _, name in ipairs(lane.skills) do
-			laneOfName[name] = lane.id
+	local function laneIdsOf(list: { any }): { [string]: { string } }
+		local out: { [string]: { string } } = {}
+		for _, lane in ipairs(list) do
+			local seen: { [string]: boolean } = {}
+			for _, name in ipairs(lane.skills) do
+				check(not seen[name], "skills lane unique " .. lane.id .. " " .. name)
+				seen[name] = true
+				if not out[name] then
+					out[name] = {}
+				end
+				table.insert(out[name], lane.id)
+			end
 		end
+		return out
 	end
-	eq(laneOfName["verify-this"], "cursor", "skills group verify-this to cursor")
-	eq(laneOfName["oil-explore"], "oil", "skills group oil-explore to oil")
-	eq(laneOfName["oil-skill-creator"], "oil", "skills group oil-skill-creator to oil")
-	eq(laneOfName["unknown-skill"], "side", "skills group unknown to side")
+	local function hasLane(ids: { string }?, laneId: string): boolean
+		if not ids then
+			return false
+		end
+		for _, id in ipairs(ids) do
+			if id == laneId then
+				return true
+			end
+		end
+		return false
+	end
+
+	local allNames: { string } = {}
+	for _, name in ipairs(cursorGroup.names) do
+		table.insert(allNames, name)
+	end
+	for _, name in ipairs(oilGroup.names) do
+		table.insert(allNames, name)
+	end
+	for _, name in ipairs({ "answer-me-with-html", "find-skills", "design-taste-frontend", "vibehub", "unknown-skill", "teach" }) do
+		table.insert(allNames, name)
+	end
+	local input: { any } = {}
+	for _, name in ipairs(allNames) do
+		table.insert(input, { name = name })
+	end
+
+	local flow = lanes.groupSkills("flow", input)
+	local scenario = lanes.groupSkills("scenario", input)
+	local flowIds = { "entry", "planning", "implementation", "verification", "delivery", "retrospective", "side" }
+	eq(#flow, #flowIds, "skills flow lane count")
+	for i, id in ipairs(flowIds) do
+		eq(flow[i].id, id, "skills flow lane id " .. tostring(i))
+		check(flow[i].hint ~= nil and flow[i].hint ~= "", "skills flow lane hint " .. id)
+	end
+	local scenarioIds = { "planning-research", "frontend-ui", "backend-data", "testing-debug", "review-delivery", "docs-office", "governance", "other" }
+	eq(#scenario, #scenarioIds, "skills scenario lane count")
+	for i, id in ipairs(scenarioIds) do
+		eq(scenario[i].id, id, "skills scenario lane id " .. tostring(i))
+		check(scenario[i].hint ~= nil and scenario[i].hint ~= "", "skills scenario lane hint " .. id)
+	end
+
+	local flowByName = laneIdsOf(flow)
+	local scenarioByName = laneIdsOf(scenario)
+	for _, name in ipairs(cursorGroup.names) do
+		check(flowByName[name] ~= nil, "skills flow covers " .. name)
+		check(scenarioByName[name] ~= nil, "skills scenario covers " .. name)
+	end
+	for _, name in ipairs(oilGroup.names) do
+		check(flowByName[name] ~= nil, "skills flow covers " .. name)
+		check(scenarioByName[name] ~= nil, "skills scenario covers " .. name)
+	end
+	for _, name in ipairs({ "answer-me-with-html", "find-skills", "design-taste-frontend", "vibehub" }) do
+		check(flowByName[name] ~= nil, "skills flow covers " .. name)
+		check(scenarioByName[name] ~= nil, "skills scenario covers " .. name)
+	end
+
+	check(hasLane(scenarioByName["control-ui"], "frontend-ui"), "skills scenario control-ui frontend-ui")
+	check(hasLane(scenarioByName["control-ui"], "testing-debug"), "skills scenario control-ui testing-debug")
+	check(hasLane(scenarioByName["oil-refactor"], "backend-data"), "skills scenario oil-refactor backend-data")
+	check(hasLane(flowByName["verify-this"], "verification"), "skills flow verify-this verification")
+	check(hasLane(scenarioByName["verify-this"], "testing-debug"), "skills scenario verify-this testing-debug")
+	check(hasLane(scenarioByName["verify-this"], "review-delivery"), "skills scenario verify-this review-delivery")
+	check(hasLane(flowByName["oil-govern"], "retrospective"), "skills flow oil-govern retrospective")
+	check(hasLane(scenarioByName["oil-govern"], "governance"), "skills scenario oil-govern governance")
+
+	-- 未映射只进兜底泳道一次
+	eq(#(flowByName["unknown-skill"] or {}), 1, "skills flow unknown count")
+	check(hasLane(flowByName["unknown-skill"], "side"), "skills flow unknown side")
+	eq(#(scenarioByName["unknown-skill"] or {}), 1, "skills scenario unknown count")
+	check(hasLane(scenarioByName["unknown-skill"], "other"), "skills scenario unknown other")
+
+	-- teach 在流程轴故意不映射：只落兜底；场景轴归文档
+	eq(#(flowByName["teach"] or {}), 1, "skills flow teach count")
+	check(hasLane(flowByName["teach"], "side"), "skills flow teach side")
+	check(hasLane(scenarioByName["teach"], "docs-office"), "skills scenario teach docs-office")
 end
 checkSkillCatalog()
 
@@ -787,7 +846,7 @@ fsFiles["C:/plugin/vendor/skills/oil-explore/SKILL.md"] = "---\nname: oil-explor
 fsFiles["C:/home/.omp/agent/skills/verify-this/SKILL.md"] = "---\nname: verify-this\ndescription: user copy\n---\n"
 fsFiles["C:/home/.agents/skills/oil-explore/SKILL.md"] = "---\nname: oil-explore\ndescription: user oil\n---\n"
 local function newLoadState(): load.State
-	return { skillVersion = nil, hasSkills = false, showHidden = false, skills = {}, lanes = {}, root = nil, builtin = {}, builtinOrder = {} }
+	return { skillVersion = nil, hasSkills = false, showHidden = false, skills = {}, flowLanes = {}, scenarioLanes = {}, root = nil, builtin = {}, builtinOrder = {} }
 end
 local loadState = newLoadState()
 load.load(loadState)
@@ -820,6 +879,49 @@ local missingState = newLoadState()
 load.load(missingState)
 eq(#missingState.skills, 1, "load skips missing builtin SKILL.md")
 check(#logWarnings > 0, "load missing builtin SKILL.md warns")
+
+fsDirs["C:/home/.omp/agent/skills/find-skills"] = true
+fsFiles["C:/home/.omp/agent/skills/find-skills/SKILL.md"] = "---\nname: find-skills\ndescription: find\n---\n"
+local optState = newLoadState()
+load.load(optState)
+local optByName: { [string]: any } = {}
+for _, s in ipairs(optState.skills) do
+	optByName[s.name] = s
+end
+check(optByName["find-skills"] ~= nil, "load optional finds installed skill")
+if optByName["find-skills"] then
+	eq(optByName["find-skills"].origin, "find-skills", "load optional origin")
+	eq(optByName["find-skills"].builtin, nil, "load optional not builtin")
+end
+local function laneContains(list: { any }, laneId: string, name: string): boolean
+	for _, lane in ipairs(list) do
+		if lane.id == laneId then
+			for _, n in ipairs(lane.skills) do
+				if n == name then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+check(laneContains(optState.flowLanes, "entry", "find-skills"), "load optional flow entry")
+check(laneContains(optState.scenarioLanes, "governance", "find-skills"), "load optional scenario governance")
+
+-- 登记路径指向 taste-skill 包根，SKILL.md 在 skills/taste-skill/ 下（目录名与技能名不同）
+fsDirs["C:/plugins/taste"] = true
+fsFiles["C:/plugins/taste/skills/taste-skill/SKILL.md"] = "---\nname: design-taste-frontend\ndescription: taste\n---\n"
+fsFiles["C:/home/.omp/plugins/installed_plugins.json"] = '{"plugins":{"taste-skill@taste-skill":[{"installPath":"C:/plugins/taste","version":"2.5.1"}]}}'
+local tasteState = newLoadState()
+load.load(tasteState)
+local tasteByName: { [string]: any } = {}
+for _, s in ipairs(tasteState.skills) do
+	tasteByName[s.name] = s
+end
+check(tasteByName["design-taste-frontend"] ~= nil, "load optional taste-skill layout")
+if tasteByName["design-taste-frontend"] then
+	eq(tasteByName["design-taste-frontend"].origin, "taste-skill", "load optional taste origin")
+end
 
 print(string.format("%d passed, %d failed", passed, failed))
 assert(failed == 0)

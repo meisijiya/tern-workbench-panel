@@ -6,7 +6,7 @@
 - 运行时以 `vendor/skills/` 为唯一权威。技能面板展示 manifest 中可用的内置技能（SKILL.md 缺失、无效或与 Matt 同名时告警并跳过），默认不启用；运行时读 vendor manifest 与本地文件，不读取用户本机副本，也不回退本机副本。
 - 启用是用户显式动作：把 `~/.omp/agent/skills/<name>` 设为指向 `vendor/skills/<name>` 的技能链接（Windows junction / POSIX symlink）。停用只删除经类型与目标二次验证的托管链接；真实目录、文件、断链与指向他处的链接一律视为同名冲突，不自动覆盖或删除。状态探测同时覆盖其它 omp 用户级技能目录 `~/.agents/skills`、`~/.claude/skills`，任一路径存在同名副本即判冲突。冲突由用户显式处理：「卸载已安装」删除冲突副本（真实目录递归删除，链接只删链接本身），「卸载并启用」接管后创建托管链接；组级提供「接管冲突并启用」与「卸载冲突副本」。
 - 插件加载、升级与刷新都不联网、不自动更新、不自动重连或创建链接。`scripts/sync_skills.py` 只供维护者更新 `vendor/` 副本：`--check` 离线校验，`--sync` 解析 ref、浅取上游并做三方合并；冲突时写 `pendingCommit`，二进制冲突同时记录 `pendingConflicts`（路径与未解决文件哈希），再次 `--sync` 要求先消除冲突标记或替换未解决的二进制文件。
-- 4 个单技能包（`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）继续只探测本机安装，不进入 vendor。
+- 4 个单技能包（`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）继续只探测本机安装，不进入 vendor；已安装且能定位到 `SKILL.md` 时，其技能进入技能页并在详情标注来源。
 - 配置边界：Matt 负责项目级规范、issue tracker、分诊标签与领域文档（`docs/agents/`、`GLOSSARY.md`、`docs/adr/`）；`AGENTS.md`（没有时回退 `CLAUDE.md`）的 `oil-dev` 小节与 `~/.oil-dev/preferences.md` 只服务 oil 系列自带脚本（后者只由 `oil-explore` 读取）；两套配置并存、不互抄，读取方清单见 README。
 
 ## 收录与重叠结论

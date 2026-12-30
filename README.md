@@ -27,7 +27,7 @@ tern plugin reload tern-workbench-panel
 ## 界面
 
 <p align="center">
-  <img src="./assets/readme/panel-skills.webp" width="48%" alt="技能工作区：按工作阶段泳道分组的技能列表与命令名">
+  <img src="./assets/readme/panel-skills.webp" width="48%" alt="技能工作区：按开发流程与场景双轴泳道分组的技能列表与命令名">
   <img src="./assets/readme/panel-prompts.webp" width="48%" alt="提示词工作区：分类、筛选与可编辑的提示词列表">
 </p>
 <p align="center">
@@ -46,7 +46,7 @@ tern plugin reload tern-workbench-panel
 
 | 工作区 | 能力 |
 | --- | --- |
-| 技能 | 浏览本机已安装的 Matt 技能包与随插件内置的 22 个技能（cursor/plugins 的 18 个 + oil 系列的 4 个）；内置技能默认未启用，按泳道分组，在详情中查看状态、baseCommit、摘要、描述与正文，启用后才可注入或发送到就近 agent 输入框。 |
+| 技能 | 浏览本机已安装的 Matt 技能包、随插件内置的 22 个技能（cursor/plugins 的 18 个 + oil 系列的 4 个）与已安装的 4 个单技能包；内置技能默认未启用，按「开发流程 / 场景」双轴泳道分组（顶部切换），在详情中查看状态、来源、baseCommit、摘要、描述与正文，启用后才可注入或发送到就近 agent 输入框。 |
 | 提示词 | 预置 44 条提示词模板，支持浏览、搜索、筛选、排序与编辑；支持自定义条目、详情浮层、填入/发送/复制，以及把提示词同步为 `~/.omp/agent/commands/<name>.md` 命令文件。 |
 | 术语 | 浏览预置与自定义术语，按分类、标签、别名搜索；详情展示中英文名、定义、正文、来源与相关术语。术语不写命令文件。 |
 | 任务板 | 只读浏览 GitHub Issues 或仓库内的 `.scratch` Markdown 任务板，提供票列表、地图详情、票详情、前沿与阻塞关系、评论/时间线以及本地票正文。 |
@@ -65,7 +65,7 @@ tern plugin reload tern-workbench-panel
 - 22 个适配技能随插件放在 `vendor/skills/<name>/`：`cursor/plugins` 的 18 个（pstack 6 个 + cursor-team-kit 12 个）与 oil 系列 4 个（`oil-explore`、`oil-refactor`、`oil-govern`、`oil-skill-creator`）。每个技能目录带一份 MIT `LICENSE`。
 - 运行时以插件目录的 `vendor/skills/` 为唯一权威：不读取本机旧副本，也不回退本机副本。技能面板展示 manifest 中可用的内置技能（SKILL.md 缺失、无效或与 Matt 同名时告警并跳过），默认不启用；在面板中启用后，才在 `~/.omp/agent/skills/<name>` 创建指向 `vendor/skills/<name>` 的技能链接（Windows junction / POSIX symlink），停用时只删除经验证属于面板的托管链接。
 - 面板同时检查 omp 用户级技能目录 `~/.omp/agent/skills`、`~/.agents/skills` 与 `~/.claude/skills`：任一路径已存在同名真实目录、文件、断链或指向他处的链接时显示同名冲突，不自动覆盖或删除。可在技能详情或技能包详情显式点击「卸载并启用」接管冲突（删除已安装副本后创建托管链接），或「卸载已安装」/「卸载冲突副本」只删除冲突副本；组级还提供「接管冲突并启用」。面板不会自动启用、自动重连、自动更新或清理用户同名副本。
-- 4 个单技能包（`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）继续只探测本机安装，不进入 vendor。
+- 4 个单技能包（`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）不进入 vendor，仍只探测本机安装；已安装且能定位到 `SKILL.md` 时，其技能进入技能页并在详情标注来源。
 
 收录与重叠结论（全部保留，不新增收录）：
 

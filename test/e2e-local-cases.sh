@@ -192,6 +192,16 @@ run_case() {
 	for a in "$@"; do
 		case "$a" in
 		has:*) assert_has "${a#has:}" || ok=0 ;;
+		has-sel:*)
+			rest="${a#has-sel:}"
+			sel="${rest%%:*}"
+			needle="${rest#*:}"
+			out="$(ctl tree "$sel" 2>/dev/null || true)"
+			if ! printf '%s' "$out" | grep -qF -- "$needle"; then
+				echo "  FAIL 没找到（$sel）：$needle"
+				ok=0
+			fi
+			;;
 		lacks:*) assert_lacks "${a#lacks:}" || ok=0 ;;
 		lacks-wait:*) wait_not_for "${a#lacks-wait:}" || ok=0 ;;
 		click:*) click_text "${a#click:}" || ok=0 ;;
@@ -357,13 +367,23 @@ run_case "技能详情：底部固定栏按钮可点击" "$TMP/noop.sc" \
 	"click:关闭" \
 	"wait-for:可接" \
 	"click:技能" \
-	"wait-for:入口" \
+	"wait-for:入口与诊断" \
 	"click:ask-matt" \
 	"wait-for:技能详情" \
 	"has:sf-ov-foot" \
 	"has:注入技能" \
 	"click:关闭" \
 	"lacks-wait:技能详情"
+
+run_case "技能双轴切换" "$TMP/noop.sc" \
+	"click:技能" \
+	"wait-for:入口与诊断" \
+	"has:开发流程" \
+	"click:场景" \
+	"wait-for:前端与界面" \
+	"has-sel:.sf-card:工程治理" \
+	"click:开发流程" \
+	"wait-for:入口与诊断"
 
 doc_seq_before="$(kv_action_seq)"
 run_case "打开文档：调出 tern 文档视图" "$TMP/noop.sc" \

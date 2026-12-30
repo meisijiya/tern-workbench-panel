@@ -475,6 +475,17 @@ case_run() {
 			fi
 			;;
 		has:*) assert_has "${a#has:}" "$name" || ok=0 ;;
+		has-sel:*)
+			rest="${a#has-sel:}"
+			sel="${rest%%:*}"
+			needle="${rest#*:}"
+			local out
+			out="$(ctl tree "$sel" 2>/dev/null || true)"
+			if ! printf '%s' "$out" | grep -qF -- "$needle"; then
+				echo "  FAIL [$name] 没找到（$sel）：$needle"
+				ok=0
+			fi
+			;;
 		adjacent:*)
 			# 格式：adjacent:<左按钮>:<右按钮>
 			rest="${a#adjacent:}"
@@ -663,10 +674,25 @@ case_run "面板打开并列出技能" "$TMP/noop.sc" \
 
 # 2. 泳道分组出现在 detail 列
 case_run "技能按泳道分组" "$TMP/noop.sc" \
-	"has:入口" \
-	"has:规划" \
-	"has:实施" \
-	"has:审查与交付"
+	"has-sel:.sf-card:入口与诊断" \
+	"has-sel:.sf-card:规划与对齐" \
+	"has-sel:.sf-card:实施" \
+	"has-sel:.sf-card:验证与审查" \
+	"has-sel:.sf-card:交付与集成" \
+	"has-sel:.sf-card:复盘与治理" \
+	"has:开发流程" \
+	"has:场景"
+
+case_run "技能场景轴" "$TMP/noop.sc" \
+	"click-btn-until:场景:前端与界面:15000" \
+	"has-sel:.sf-card:规划与调研" \
+	"has-sel:.sf-card:前端与界面" \
+	"has-sel:.sf-card:后端与数据" \
+	"has-sel:.sf-card:测试与排错" \
+	"has-sel:.sf-card:审查与交付" \
+	"has-sel:.sf-card:文档与办公" \
+	"has-sel:.sf-card:工程治理" \
+	"click-btn-until:开发流程:入口与诊断:15000"
 
 # 3. 底部动作条按钮齐全（鼠标可操作）
 case_run "底部动作条按钮齐全" "$TMP/noop.sc" \
