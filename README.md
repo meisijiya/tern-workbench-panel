@@ -114,7 +114,7 @@ tern plugin reload tern-workbench-panel
 
 | 项目 | 边界 |
 | --- | --- |
-| 技能 | 内置技能副本只读；仅在用户显式启用/停用时创建或删除 `~/.omp/agent/skills/<name>` 下的托管技能链接，且操作前再次验证类型与目标；不触碰项目 `.agents/skills`、`~/.agents/skills`、`~/.claude/skills`，不覆盖或清理同名冲突，不安装、不升级技能包。 |
+| 技能 | 内置技能副本只读；启用时在 `~/.omp/agent/skills/<name>` 创建托管技能链接，停用时只删除经类型与目标验证的托管链接；同时探测 `~/.omp/agent/skills`、`~/.agents/skills`、`~/.claude/skills`，同名冲突不做自动覆盖或删除，仅在用户显式点击接管或卸载时清理冲突副本；不安装、不升级技能包。 |
 | 内置技能状态 | 启停状态与托管链接源记录在 Tern 插件 kv 的 `wb_skills`；窗口半边只读 `enabled`。 |
 | 任务板 | GitHub 与本地 `.scratch` 都只读；本地票只打开文档视图。 |
 | 提示词 | 同步到 `~/.omp/agent/commands/<name>.md`，且只删除插件命令清单中记录过的派生文件，不触碰用户手写的其他命令文件。 |
@@ -125,7 +125,7 @@ tern plugin reload tern-workbench-panel
 
 ## 环境要求
 
-- [Tern](https://tern.sh)（本仓库在 Tern `1.0.4` 上开发与验证）。
+- [Tern](https://tern.sh)（本仓库在 Tern `1.0.7` 上开发与验证）。
 - 使用 GitHub 任务板时，本机需安装并登录 `gh` CLI（`gh auth login`）。
 - 22 个内置技能随插件分发，无需手工复制；在插件面板中启用后才对 agent 可见。
 - 使用 Matt 技能或 4 个单技能包时，本机需已安装对应技能包（如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh)、`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）；插件只探测本机安装结果，不代装。
