@@ -24,7 +24,7 @@ end
 --- 从 omp 安装登记文本里取本技能包条目的 {installPath, version}。
 --- 只扫完整 JSON 对象（字符串值无嵌套）；半截/缺字段返回 nil；
 --- 多条目取第一个有 installPath 的条目。
-function M.parseRegistryEntry(text: any, key: any): { installPath: string, version: string? }?
+function M.parseRegistryEntry(text: any, key: any): { installPath: string, version: string?, installedAt: string? }?
 	if type(text) ~= "string" or type(key) ~= "string" then
 		return nil
 	end
@@ -72,11 +72,12 @@ function M.parseRegistryEntry(text: any, key: any): { installPath: string, versi
 			break
 		end
 		local obj = region:sub(b, c)
-		local ip = obj:match('"installPath"%s*:%s*"(.-)"')
-		local ver = obj:match('"version"%s*:%s*"(.-)"')
-		if ip and ip ~= "" then
-			return { installPath = ip, version = ver }
-		end
+			local ip = obj:match('"installPath"%s*:%s*"(.-)"')
+			local ver = obj:match('"version"%s*:%s*"(.-)"')
+			local at = obj:match('"lastUpdated"%s*:%s*"(.-)"') or obj:match('"installedAt"%s*:%s*"(.-)"')
+			if ip and ip ~= "" then
+				return { installPath = ip, version = ver, installedAt = at }
+			end
 		pos = c + 1
 	end
 	return nil

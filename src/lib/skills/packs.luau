@@ -20,6 +20,8 @@ export type Pack = {
 	skillNames: { string }?,
 	-- 安装指引，逐行可复制。内置包为空。
 	install: { string },
+	-- 面板内更新命令（argv 序列）；nil 表示无法由面板执行更新。
+	update: { { string } }?,
 	-- 随插件内置：不探测本机目录、不检查上游版本，启停走 vendor 链接。
 	builtin: boolean?,
 }
@@ -33,6 +35,10 @@ local PACKS: { Pack } = {
 		registryKey = "mattpocock-skills@mattpocock",
 		install = {
 			"git clone https://github.com/devcxl/mattpocock-skills-zh",
+		},
+		update = {
+			{ "omp", "plugin", "marketplace", "update", "mattpocock" },
+			{ "omp", "plugin", "install", "--force", "mattpocock-skills@mattpocock" },
 		},
 	},
 	{
@@ -91,6 +97,10 @@ local PACKS: { Pack } = {
 			"claude plugin marketplace add QingYunA/answer-me-with-html",
 			"claude plugin install answer-me-with-html@answer-me-with-html",
 		},
+		update = {
+			{ "omp", "plugin", "marketplace", "update", "answer-me-with-html" },
+			{ "omp", "plugin", "upgrade", "answer-me-with-html@answer-me-with-html" },
+		},
 	},
 	{
 		id = "find-skills",
@@ -111,6 +121,10 @@ local PACKS: { Pack } = {
 		skillName = "design-taste-frontend",
 		install = {
 			"npx skills add https://github.com/Leonxlnx/taste-skill --skill \"design-taste-frontend\"",
+		},
+		update = {
+			{ "omp", "plugin", "marketplace", "update", "taste-skill" },
+			{ "omp", "plugin", "upgrade", "taste-skill@taste-skill" },
 		},
 	},
 	{
@@ -141,10 +155,14 @@ export type PackState = {
 	install: { string },
 	installed: boolean,
 	version: string?,
+	-- omp 安装登记里的 lastUpdated/installedAt，用来比较上游最新提交
+	installedAt: string?,
 	-- 状态文案：未装 / 已装 / 待更新 / 已是最新 / 本地较新 / 无法比较 / 检查失败
 	status: string,
 	-- 上游最新版本（检查成功后才有）
 	latest: string?,
+	-- 上游默认分支最新提交时间
+	latestCommit: string?,
 	-- 上次成功检查的时刻文案；检查失败时状态里引用它
 	checkedAt: string?,
 	-- 上次检查是否失败；失败时保留上一次的 latest
@@ -161,7 +179,7 @@ function M.repoUrl(repo: string): string
 end
 
 --- 由宿主探到的 {已装, 版本} 造一条展示用状态。
-function M.stateOf(pack: Pack, installed: boolean, version: string?): PackState
+function M.stateOf(pack: Pack, installed: boolean, version: string?, installedAt: string?): PackState
 	local status = if installed then "已装" else "未装"
 	return {
 		id = pack.id,
@@ -172,8 +190,10 @@ function M.stateOf(pack: Pack, installed: boolean, version: string?): PackState
 		install = pack.install,
 		installed = installed,
 		version = version,
+		installedAt = installedAt,
 		status = status,
 		latest = nil,
+		latestCommit = nil,
 		checkedAt = nil,
 		failed = false,
 		builtin = pack.builtin,
@@ -217,8 +237,10 @@ function M.builtinState(pack: Pack, skillStates: { BuiltinSkillState }?): PackSt
 		install = pack.install,
 		installed = true,
 		version = nil,
+		installedAt = nil,
 		status = status,
 		latest = nil,
+		latestCommit = nil,
 		checkedAt = nil,
 		failed = false,
 		builtin = true,
@@ -262,6 +284,24 @@ function M.compareVersion(localVersion: string?, remoteVersion: string?): string
 	return "same"
 end
 
+--- 安装时间与上游最新提交都是 ISO UTC；截到秒后字典序比较。
+local function isoSeconds(s: string?): string?
+	if type(s) ~= "string" then
+		return nil
+	end
+	return s:match("^(%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%d)")
+end
+
+--- 上游提交比本机安装更新时返回 true；时间缺失或格式不对返回 nil。
+function M.commitNewer(installedAt: string?, remoteAt: string?): boolean?
+	local a = isoSeconds(installedAt)
+	local b = isoSeconds(remoteAt)
+	if not a or not b then
+		return nil
+	end
+	return b > a
+end
+
 --- gh 的输出就是一行 tag；空输出表示没查到。
 function M.tagFromOutput(text: string?): string?
 	if type(text) ~= "string" then
@@ -275,7 +315,7 @@ function M.tagFromOutput(text: string?): string?
 end
 
 --- 把一次上游检查写进包状态。失败时保留上一次的成功结果，只改状态文案。
-function M.withCheck(ps: PackState, remote: string?, failed: boolean, checkedAt: string?): PackState
+function M.withCheck(ps: PackState, remote: string?, failed: boolean, checkedAt: string?, commitDate: string?): PackState
 	local out: PackState = {
 		id = ps.id,
 		title = ps.title,
@@ -285,8 +325,10 @@ function M.withCheck(ps: PackState, remote: string?, failed: boolean, checkedAt:
 		install = ps.install,
 		installed = ps.installed,
 		version = ps.version,
+		installedAt = ps.installedAt,
 		status = ps.status,
 		latest = ps.latest,
+		latestCommit = ps.latestCommit,
 		checkedAt = ps.checkedAt,
 		failed = failed,
 		builtin = ps.builtin,
@@ -308,9 +350,10 @@ function M.withCheck(ps: PackState, remote: string?, failed: boolean, checkedAt:
 		return out
 	end
 	out.latest = remote
+	out.latestCommit = commitDate or ps.latestCommit
 	out.checkedAt = checkedAt
 	local cmp = M.compareVersion(ps.version, remote)
-	if cmp == "older" then
+	if cmp == "older" or M.commitNewer(ps.installedAt, commitDate) == true then
 		out.status = "待更新"
 	elseif cmp == "same" then
 		out.status = "已是最新"

@@ -14,6 +14,7 @@ export type State = {
 	overlay: { kind: string, id: string? }?,
 	packs: { packs.PackState },
 	linkBusy: boolean?,
+	packUpdateBusy: boolean?,
 }
 
 function M.view(state: State): Node
@@ -59,10 +60,17 @@ function M.view(state: State): Node
 					ui.span(cur.latest, "accent"),
 				}))
 			end
+			if cur and cur.latestCommit then
+				table.insert(body, ui.text({
+					ui.span("上游提交：", "muted"),
+					ui.span(cur.latestCommit, "muted"),
+				}))
+			end
 		end
 		if cur and cur.status ~= "" then
 			local conflict = builtin and string.find(cur.status, "冲突", 1, true) ~= nil
-			local statusTone = if conflict then "warning" elseif (builtin or cur.installed) then "muted" else "warning"
+			local pending = cur.status == "待更新"
+			local statusTone = if conflict then "warning" elseif pending then "warning" elseif (builtin or cur.installed) then "muted" else "warning"
 			table.insert(body, ui.text({
 				ui.span("状态：", "muted"),
 				ui.span(cur.status, statusTone),
@@ -94,6 +102,17 @@ function M.view(state: State): Node
 			tone = "info",
 			actions = { click = "copy-pack-repo:" .. id },
 		}))
+		if not builtin and cur and cur.installed and p.update then
+			local updating = state.packUpdateBusy == true
+			table.insert(foot, ui.button("更新", {
+				icon = "refresh",
+				size = "sm",
+				tone = if cur.status == "待更新" then "accent" else "muted",
+				busy = updating,
+				disabled = if updating then "正在更新技能包" else nil,
+				actions = { click = "update-pack:" .. id },
+			}))
+		end
 		if builtin then
 			local skillsList = cur and cur.skills or {}
 			local allUnknown = #skillsList > 0

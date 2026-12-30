@@ -655,6 +655,25 @@ if cursorPackForState then
 	local failedCheck = packs.withCheck(withConflict, nil, true, "2026-01-01 00:00")
 	check(failedCheck.builtin == true and failedCheck.skills ~= nil and #failedCheck.skills == 2, "withCheck failed keeps builtin skills")
 end
+local mattPack = packs.byId("mattpocock")
+check(mattPack ~= nil and mattPack.update ~= nil and #mattPack.update == 2, "mattpocock has update commands")
+if mattPack then
+	local st = packs.stateOf(mattPack, true, "1.3.7", "2026-11-11T07:39:47.069Z")
+	eq(st.installedAt, "2026-11-11T07:39:47.069Z", "stateOf keeps installedAt")
+	eq(packs.commitNewer(st.installedAt, "2026-12-28T16:13:12Z"), true, "commitNewer detects newer commit")
+	eq(packs.commitNewer(st.installedAt, "2026-11-11T07:39:47Z"), false, "commitNewer same second")
+	eq(packs.commitNewer(nil, "2026-12-28T16:13:12Z"), nil, "commitNewer missing install time")
+	local updated = packs.withCheck(st, "1.3.2", false, "2026-12-30 10:00", "2026-12-28T16:13:12Z")
+	eq(updated.status, "待更新", "withCheck newer commit marks pending even if local version higher")
+	eq(updated.latestCommit, "2026-12-28T16:13:12Z", "withCheck stores latest commit")
+	local fresh = packs.withCheck(st, "1.3.7", false, "2026-12-30 10:00", "2026-11-10T00:00:00Z")
+	eq(fresh.status, "已是最新", "withCheck older commit keeps version result")
+end
+local regParsed = paths.parseRegistryEntry('{"plugins":{"mattpocock-skills@mattpocock":[{"installPath":"C:/p","version":"1.3.7","installedAt":"2026-11-11T07:39:47.069Z","lastUpdated":"2026-11-11T07:39:47.069Z"}]}}', "mattpocock-skills@mattpocock")
+check(regParsed ~= nil, "paths registry entry parses")
+if regParsed then
+	eq(regParsed.installedAt, "2026-11-11T07:39:47.069Z", "paths registry keeps lastUpdated")
+end
 
 -- enable: 路径规范化、状态判定、计划与探测解析
 local WIN = true

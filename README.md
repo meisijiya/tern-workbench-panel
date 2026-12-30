@@ -121,14 +121,14 @@ tern plugin reload tern-workbench-panel
 | 术语 | 永不写命令文件，永不绑定 `omp` 命令。 |
 | 凭证 | 插件不保存 GitHub Token；GitHub 访问由本机 `gh` CLI 完成。 |
 | 本地数据 | 提示词/术语库、任务板缓存、动作通道与组件状态保存在 Tern 的插件数据目录（Windows 通常为 `%LOCALAPPDATA%/Tern/plugin-data/tern-workbench-panel/kv.json`，由 Tern 按平台管理）。 |
-| 网络 | 插件自身不发送遥测，也不直接发起网络请求。 |
+| 网络 | 插件自身不发送遥测，也不直接发起网络请求；版本检查通过本机 `gh` 查询，更新技能包通过本机 `omp` 执行，均只在用户显式操作时触发。 |
 
 ## 环境要求
 
 - [Tern](https://tern.sh)（本仓库在 Tern `1.0.7` 上开发与验证）。
 - 使用 GitHub 任务板时，本机需安装并登录 `gh` CLI（`gh auth login`）。
 - 22 个内置技能随插件分发，无需手工复制；在插件面板中启用后才对 agent 可见。
-- 使用 Matt 技能或 4 个单技能包时，本机需已安装对应技能包（如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh)、`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）；插件只探测本机安装结果，不代装。
+- 使用 Matt 技能或 4 个单技能包时，本机需已安装对应技能包（如 [mattpocock-skills-zh](https://github.com/devcxl/mattpocock-skills-zh)、`answer-me-with-html`、`find-skills`、`taste-skill`、`vibehub`）；插件探测本机安装结果，不代装；详情页可对已安装且由 `omp` 托管的技能包执行更新，更新会改动用户级 `~/.omp/plugins`，其余包仍只提供安装指引。
 - Windows 上启用/停用内置技能需要系统自带的 `powershell.exe`；无法调用时面板保持原状态并报错。
 - 使用提示词命令同步与 agent 填入功能时，需要本机可用的 `omp` 环境与就近 agent 窗格。
 

@@ -244,6 +244,8 @@ type State = {
 	builtinOrder: { string },
 	skillStatus: { [string]: string },
 	linkBusy: boolean,
+	-- 正在执行外部技能包更新
+	packUpdateBusy: boolean,
 	-- 外部技能包：本地状态（装了没、什么版本）
 	packs: { packs.PackState },
 	-- 上次向上游检查版本的时刻；节流用，打开视图不发请求
@@ -407,6 +409,7 @@ local function blank(): State
 		builtinOrder = {},
 		skillStatus = {},
 		linkBusy = false,
+		packUpdateBusy = false,
 		packs = {},
 		packsCheckedAt = nil,
 		autoFocused = false,
@@ -540,6 +543,7 @@ local function loadPacks(state: State, cx: BlockCx)
 		else
 		local installed = false
 		local version: string? = nil
+		local installedAt: string? = nil
 		if pack.skillNames then
 			-- 多技能包：全部找到才算已装；任一缺失都提示未装，避免半套可用被误认为完整。
 			local found = 0
@@ -585,6 +589,7 @@ local function loadPacks(state: State, cx: BlockCx)
 				end)
 				installed = exists
 				version = entry.version
+				installedAt = entry.installedAt
 				if installed and (not version or version == "") then
 					version = paths.packageVersion(entry.installPath)
 				end
@@ -597,11 +602,11 @@ local function loadPacks(state: State, cx: BlockCx)
 				end
 			end
 		end
-		local next_ = packs.stateOf(pack, installed, version)
+		local next_ = packs.stateOf(pack, installed, version, installedAt)
 		-- 重新探测会丢掉上次查到的上游版本：刷新/切视图后状态不能凭空退回「已装」。
 		local prev = old[pack.id]
 		if prev and prev.checkedAt and next_.installed then
-			next_ = packs.withCheck(next_, prev.latest, prev.failed, prev.checkedAt)
+			next_ = packs.withCheck(next_, prev.latest, prev.failed, prev.checkedAt, prev.latestCommit)
 		end
 		table.insert(out, next_)
 		end
@@ -1399,12 +1404,12 @@ local function checkPacks(state: State, cx: BlockCx)
 	state.message = "版本检查：进行中…"
 
 	--- 每次查完一套就收敛一次；全部回来时把「检查中」换成结论。
-	local function finish(id: string, tag: string?)
+	local function finish(id: string, tag: string?, commitDate: string?)
 		for i, cur in ipairs(state.packs) do
 			if cur.id == id then
 				local failed = tag == nil
 				local label = if failed then cur.checkedAt else fmtTime(nowSec())
-				state.packs[i] = packs.withCheck(cur, tag, failed, label)
+				state.packs[i] = packs.withCheck(cur, tag, failed, label, commitDate)
 			end
 		end
 		remaining -= 1
@@ -1438,13 +1443,43 @@ local function checkPacks(state: State, cx: BlockCx)
 		remaining += 1
 		local id = ps.id
 		local repo = ps.repo
+		--- 查上游最新提交：只有拿到安装时间才比较，否则沿用 tag 结论。
+		local function afterTag(tag: string?)
+			if not tag then
+				finish(id, nil, nil)
+				return
+			end
+			local curState: packs.PackState? = nil
+			for _, cur in ipairs(state.packs) do
+				if cur.id == id then
+					curState = cur
+					break
+				end
+			end
+			if not curState or not curState.installedAt then
+				finish(id, tag, nil)
+				return
+			end
+			tern.process.run({
+				"gh", "api", "repos/" .. repo .. "/commits/HEAD", "--jq", ".commit.committer.date",
+			}):next(function(result: any)
+				local commitDate: string? = nil
+				if result and result.status == 0 then
+					local s = util.trim(tostring(result.stdout or ""))
+					if s ~= "" then
+						commitDate = s
+					end
+				end
+				finish(id, tag, commitDate)
+			end)
+		end
 		--- 先查 release；只打 tag 的仓库查不到 release，回退 tags。
 		local function onTags(result: any)
 			local tag: string? = nil
 			if result and result.status == 0 then
 				tag = packs.tagFromOutput(tostring(result.stdout or ""))
 			end
-			finish(id, tag)
+			afterTag(tag)
 		end
 		tern.process.run({
 			"gh", "api", "repos/" .. repo .. "/releases/latest", "--jq", ".tag_name",
@@ -1454,7 +1489,7 @@ local function checkPacks(state: State, cx: BlockCx)
 				tag = packs.tagFromOutput(tostring(result.stdout or ""))
 			end
 			if tag then
-				finish(id, tag)
+				afterTag(tag)
 				return
 			end
 			tern.process.run({
@@ -1469,6 +1504,60 @@ local function checkPacks(state: State, cx: BlockCx)
 		state.message = "版本检查：没有已安装的技能包，没什么可查"
 	end
 	cx:render()
+end
+
+--- 面板内更新外部技能包：按包定义的 argv 序列依次执行，成功后重新探测本地状态。
+local function updatePack(state: State, cx: BlockCx, id: string)
+	if state.packUpdateBusy then
+		state.message = "技能包更新：正在更新中，请稍后再试"
+		cx:render()
+		return
+	end
+	local pack = packs.byId(id)
+	if not pack or pack.builtin or not pack.update then
+		state.message = "这套技能包不支持面板内更新"
+		cx:render()
+		return
+	end
+	local cur: packs.PackState? = nil
+	for _, p in ipairs(state.packs) do
+		if p.id == id then
+			cur = p
+			break
+		end
+	end
+	if not cur or not cur.installed then
+		state.message = "技能包未安装，无法更新"
+		cx:render()
+		return
+	end
+	local argvList = pack.update
+	state.packUpdateBusy = true
+	state.message = "技能包更新：正在更新 " .. pack.title .. "…"
+	cx:render()
+	local index = 0
+	local function runNext()
+		index += 1
+		local argv = argvList[index]
+		if not argv then
+			state.packUpdateBusy = false
+			state.message = "已更新技能包：" .. pack.title
+			state.packsCheckedAt = nil
+			loadPacks(state, cx)
+			cx:render()
+			return
+		end
+		startProcess(argv, { timeout_ms = 120000 }, function(result, launchErr)
+			if launchErr or result == nil or result.status ~= 0 then
+				state.packUpdateBusy = false
+				state.message = "技能包更新失败：" .. processReason(result, launchErr)
+				cx:render()
+				return
+			end
+			runNext()
+		end)
+	end
+	runNext()
 end
 
 --- 拉取成功的 issue 缓存。拉取失败（多半是 GitHub 限流）时退到这里，
@@ -3356,6 +3445,10 @@ tern.block.define(BLOCK_ID, {
 		end
 		if act == "disable-all-skills" then
 			applySkillPlan(state, cx, builtinNames(state), false)
+			return
+		end
+		if string.sub(act, 1, 12) == "update-pack:" then
+			updatePack(state, cx, string.sub(act, 13))
 			return
 		end
 		if string.sub(act, 1, 15) == "copy-pack-repo:" then
